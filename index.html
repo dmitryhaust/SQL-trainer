@@ -7,28 +7,31 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
 <style>
   :root {
-    /* Chrome DevTools Dark Theme Palette (Purple / Yellow / Orange) */
-    --bg-main: #202124;
-    --bg-card: #292a2d;
-    --bg-elevated: #323639;
-    --bg-input: #17181b;
-    --border: #3c4043;
-    --text-main: #e8eaed;
-    --text-dim: #9aa0a6;
-    --text-muted: #70757a;
+    /* Muted Chrome DevTools Dark Theme (Soft Purple / Warm Amber / Dusty Peach) */
+    --bg-main: #1c1d21;
+    --bg-card: #24262b;
+    --bg-elevated: #2c2f36;
+    --bg-input: #16171a;
+    --border: #363942;
+    --text-main: #d8dce3;
+    --text-dim: #8b929e;
     
-    --purple: #c58af9;
-    --purple-bg: rgba(197, 138, 249, 0.14);
-    --yellow: #fdd663;
-    --yellow-bg: rgba(253, 214, 99, 0.14);
-    --orange: #fcad70;
-    --orange-hover: #f99b52;
-    --orange-bg: rgba(252, 173, 112, 0.14);
+    --purple: #b392d6;
+    --purple-btn: #8f72b5;
+    --purple-btn-hover: #7e62a3;
+    --purple-bg: rgba(179, 146, 214, 0.10);
     
-    --green: #81c995;
-    --green-bg: rgba(129, 201, 149, 0.14);
-    --red: #f28b82;
-    --red-bg: rgba(242, 139, 130, 0.14);
+    --yellow: #d9be75;
+    --yellow-bg: rgba(217, 190, 117, 0.10);
+    
+    --orange: #d4966a;
+    --orange-bg: rgba(212, 150, 106, 0.10);
+    
+    --green: #7eb38c;
+    --green-bg: rgba(126, 179, 140, 0.10);
+    
+    --red: #cf7c76;
+    --red-bg: rgba(207, 124, 118, 0.10);
     
     --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -52,7 +55,7 @@
     align-items: center;
     flex-shrink: 0;
   }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; color: var(--yellow); }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; color: var(--yellow); }
   .badge-engine {
     font-size: 11px;
     font-family: var(--mono);
@@ -60,7 +63,7 @@
     border-radius: 5px;
     background: var(--purple-bg);
     color: var(--purple);
-    border: 1px solid rgba(197, 138, 249, 0.35);
+    border: 1px solid rgba(179, 146, 214, 0.25);
   }
   nav.tabs {
     display: flex;
@@ -76,13 +79,13 @@
     color: var(--text-dim);
     padding: 11px 4px;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
     transition: 0.15s;
   }
   .tab-btn.active {
     color: var(--yellow);
-    border-bottom-color: var(--orange);
+    border-bottom-color: var(--purple);
     background: var(--purple-bg);
   }
   main {
@@ -114,21 +117,21 @@
   }
   .btn:active { opacity: 0.85; }
   .btn-primary {
-    background: var(--orange);
-    color: #17181b;
-    border-color: var(--orange);
-    font-weight: 700;
+    background: var(--purple-btn);
+    color: #f4f5f7;
+    border-color: rgba(179, 146, 214, 0.4);
+    font-weight: 600;
   }
-  .btn-primary:active { background: var(--orange-hover); }
+  .btn-primary:active { background: var(--purple-btn-hover); }
   .btn-purple {
     background: var(--purple-bg);
     color: var(--purple);
-    border-color: rgba(197, 138, 249, 0.4);
+    border-color: rgba(179, 146, 214, 0.28);
   }
   .btn-danger {
     background: var(--red-bg);
     color: var(--red);
-    border-color: rgba(242, 139, 130, 0.35);
+    border-color: rgba(207, 124, 118, 0.28);
   }
   .btn-sm { padding: 4px 9px; font-size: 11.5px; }
 
@@ -161,7 +164,7 @@
     align-items: center;
     cursor: pointer;
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-main);
   }
   .peek-content { padding: 10px; border-top: 1px solid var(--border); display: none; flex-direction: column; gap: 8px; }
@@ -178,17 +181,17 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .chip.active { background: var(--yellow-bg); color: var(--yellow); border-color: var(--yellow); }
+  .chip.active { background: var(--yellow-bg); color: var(--yellow); border-color: rgba(217, 190, 117, 0.45); }
 
   /* Quick SQL Keys */
   .quick-keys { display: flex; gap: 6px; overflow-x: auto; flex-shrink: 0; padding-bottom: 2px; }
   .qkey {
     background: var(--bg-card);
-    border: 1px solid rgba(197, 138, 249, 0.35);
+    border: 1px solid rgba(179, 146, 214, 0.25);
     color: var(--purple);
     font-family: var(--mono);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     padding: 6px 10px;
     border-radius: 6px;
     cursor: pointer;
@@ -231,8 +234,8 @@
     justify-content: space-between;
     flex-shrink: 0;
   }
-  .status.ok { background: var(--green-bg); border-color: rgba(129, 201, 149, 0.4); color: var(--green); }
-  .status.err { background: var(--red-bg); border-color: rgba(242, 139, 130, 0.4); color: var(--red); }
+  .status.ok { background: var(--green-bg); border-color: rgba(126, 179, 140, 0.3); color: var(--green); }
+  .status.err { background: var(--red-bg); border-color: rgba(207, 124, 118, 0.3); color: var(--red); }
 
   .table-wrap {
     flex: 1;
@@ -246,9 +249,9 @@
   .peek-wrap { max-height: 165px; min-height: 60px; }
   table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
   th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-  th { background: var(--bg-elevated); color: var(--yellow); position: sticky; top: 0; z-index: 1; }
-  tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
-  .null-cell { color: var(--purple); font-style: italic; opacity: 0.8; }
+  th { background: var(--bg-elevated); color: var(--yellow); font-weight: 600; position: sticky; top: 0; z-index: 1; }
+  tr:nth-child(even) td { background: rgba(255, 255, 255, 0.015); }
+  .null-cell { color: var(--purple); font-style: italic; opacity: 0.75; }
 
   /* Cards */
   .card {
@@ -267,11 +270,11 @@
     font-family: var(--mono);
     font-size: 12px;
     padding: 4px 0;
-    border-bottom: 1px dashed rgba(255,255,255,0.08);
+    border-bottom: 1px dashed rgba(255,255,255,0.06);
     color: var(--text-main);
   }
-  .tag-pk { color: var(--yellow); font-size: 10px; font-weight: 700; margin-left: 5px; }
-  .tag-fk { color: var(--purple); font-size: 10px; font-weight: 700; margin-left: 5px; }
+  .tag-pk { color: var(--yellow); font-size: 10px; font-weight: 600; margin-left: 5px; }
+  .tag-fk { color: var(--purple); font-size: 10px; font-weight: 600; margin-left: 5px; }
   .rel-row {
     display: flex;
     justify-content: space-between;
@@ -294,7 +297,7 @@
     flex-direction: column;
     gap: 8px;
   }
-  .task-card.done { border-color: rgba(129, 201, 149, 0.45); }
+  .task-card.done { border-color: rgba(126, 179, 140, 0.35); }
   .task-pill {
     font-size: 11px;
     padding: 2px 8px;
@@ -305,7 +308,7 @@
   .task-pill.done { background: var(--green-bg); color: var(--green); }
   .banner-task {
     background: var(--purple-bg);
-    border: 1px solid rgba(197, 138, 249, 0.45);
+    border: 1px solid rgba(179, 146, 214, 0.3);
     border-radius: 8px;
     padding: 10px 12px;
     display: none;
@@ -934,7 +937,7 @@ function renderTasksView() {
     return `
       <div class="task-card ${done ? 'done' : ''}">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:var(--purple); font-weight:600;">${esc(t.week)}</span>
+          <span style="font-size:11.5px; color:var(--purple); font-weight:500;">${esc(t.week)}</span>
           <span class="task-pill ${done ? 'done' : ''}">${done ? '✓ Решено' : 'Практика'}</span>
         </div>
         <strong style="font-size:14px; color:var(--yellow);">${esc(t.title)}</strong>
