@@ -249,7 +249,6 @@
     background: rgba(179, 146, 214, 0.30);
     color: transparent;
   }
-  /* SQL Syntax Token Colors */
   .tok-kw { color: var(--purple); font-weight: 600; }
   .tok-fn { color: var(--yellow); }
   .tok-str { color: var(--green); }
@@ -305,27 +304,124 @@
     gap: 8px;
   }
   .card-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 14px; color: var(--yellow); }
-  .col-row {
-    display: flex;
-    justify-content: space-between;
-    font-family: var(--mono);
-    font-size: 12px;
-    padding: 4px 0;
-    border-bottom: 1px dashed rgba(255,255,255,0.06);
-    color: var(--text-main);
+
+  /* MS Access Style ER Diagram Canvas */
+  .er-viewport {
+    position: relative;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    background-color: var(--bg-input);
+    background-image: radial-gradient(rgba(139, 146, 158, 0.16) 1px, transparent 1px);
+    background-size: 16px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
   }
-  .tag-pk { color: var(--yellow); font-size: 10px; font-weight: 600; margin-left: 5px; }
-  .tag-fk { color: var(--purple); font-size: 10px; font-weight: 600; margin-left: 5px; }
-  .rel-row {
+  .er-board {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, 210px);
+    column-gap: 64px;
+    row-gap: 24px;
+    width: max-content;
+    min-height: 410px;
+    align-items: start;
+  }
+  #erSvgOverlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
+    overflow: visible;
+  }
+  .er-box {
+    position: relative;
+    z-index: 2;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.28);
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  .er-box.selected {
+    border-color: var(--yellow);
+    box-shadow: 0 0 0 1px var(--yellow), 0 6px 16px rgba(0,0,0,0.35);
+  }
+  .er-box-header {
+    background: var(--bg-elevated);
+    padding: 6px 9px;
+    border-bottom: 1px solid var(--border);
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 6px 10px;
-    background: var(--bg-input);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    cursor: pointer;
+  }
+  .er-box-title {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--yellow);
+  }
+  .er-box-actions {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .er-mini-btn {
+    background: var(--purple-bg);
+    color: var(--purple);
+    border: 1px solid rgba(179, 146, 214, 0.25);
+    border-radius: 4px;
+    font-size: 10px;
+    padding: 1px 5px;
+    cursor: pointer;
+  }
+  .er-mini-del {
+    background: var(--red-bg);
+    color: var(--red);
+    border: 1px solid rgba(207, 124, 118, 0.25);
+    border-radius: 4px;
+    font-size: 10px;
+    padding: 1px 5px;
+    cursor: pointer;
+  }
+  .er-field-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 5px 9px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    color: var(--text-main);
+    position: relative;
+  }
+  .er-field-row:last-child { border-bottom: none; }
+  .er-field-row.hl-row {
+    background: var(--purple-bg);
+  }
+  .er-field-left {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .key-badge {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 0 4px;
+    border-radius: 3px;
+  }
+  .key-pk { background: var(--yellow-bg); color: var(--yellow); border: 1px solid rgba(217, 190, 117, 0.35); }
+  .key-fk { background: var(--purple-bg); color: var(--purple); border: 1px solid rgba(179, 146, 214, 0.35); }
+  .er-field-type {
+    font-size: 10px;
+    color: var(--orange);
+    opacity: 0.85;
   }
 
   /* Tasks */
@@ -454,21 +550,25 @@ WHERE status IN ('paid', 'delivering')
     </div>
   </section>
 
-  <!-- VIEW 2: SCHEMA -->
+  <!-- VIEW 2: SCHEMA (MS ACCESS STYLE ER DIAGRAM) -->
   <section id="view-schema" class="view">
-    <div id="fkCard" class="card" style="display:none;">
-      <div class="card-head"><span>Связи между таблицами (FK → PK)</span></div>
-      <div id="fkList" style="display:flex; flex-direction:column; gap:6px;"></div>
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:0 2px;">
+      <span style="font-size:12px; color:var(--text-dim);">Схема данных (свайпай вправо/влево, нажми на таблицу для подсветки)</span>
+      <span style="font-size:11px; font-family:var(--mono); color:var(--purple);">1 ── ∞</span>
+    </div>
+
+    <div class="er-viewport" id="erViewport">
+      <div class="er-board" id="erBoard">
+        <svg id="erSvgOverlay"></svg>
+      </div>
     </div>
 
     <div class="card">
-      <div class="card-head"><span>Создать таблицу вручную</span></div>
+      <div class="card-head"><span>Создать новую таблицу</span></div>
       <input id="newTblName" placeholder="Имя таблицы (например, couriers)">
-      <input id="newTblCols" placeholder="id INTEGER PRIMARY KEY, name TEXT, phone TEXT">
+      <input id="newTblCols" placeholder="id INTEGER PRIMARY KEY, name TEXT, order_id INTEGER REFERENCES orders(id)">
       <button class="btn btn-primary" onclick="createTableFromUI()">+ Создать таблицу</button>
     </div>
-
-    <div id="schemaCards" style="display:flex; flex-direction:column; gap:10px;"></div>
   </section>
 
   <!-- VIEW 3: TASKS -->
@@ -664,6 +764,7 @@ let db = null;
 let currentTask = null;
 let peekVisible = false;
 let currentPeekTable = 'orders';
+let selectedErTable = null;
 let solvedSet = new Set(JSON.parse(localStorage.getItem('be_solved_tasks') || '[]'));
 
 // --- SQL Syntax Highlighting Engine ---
@@ -687,7 +788,6 @@ function highlightSQLText(raw) {
   let i = 0;
   const n = raw.length;
   while (i < n) {
-    // Line comment --
     if (raw[i] === '-' && raw[i + 1] === '-') {
       let end = raw.indexOf('\n', i);
       if (end === -1) end = n;
@@ -695,7 +795,6 @@ function highlightSQLText(raw) {
       i = end;
       continue;
     }
-    // Single-quoted string '...'
     if (raw[i] === "'") {
       let j = i + 1;
       while (j < n) {
@@ -707,7 +806,6 @@ function highlightSQLText(raw) {
       i = j;
       continue;
     }
-    // Word (keyword, function, identifier)
     if (/[a-zA-Z_]/.test(raw[i])) {
       let j = i;
       while (j < n && /[a-zA-Z0-9_]/.test(raw[j])) j++;
@@ -723,7 +821,6 @@ function highlightSQLText(raw) {
       i = j;
       continue;
     }
-    // Numbers
     if (/[0-9]/.test(raw[i]) && (i === 0 || !/[a-zA-Z_]/.test(raw[i - 1]))) {
       let j = i;
       while (j < n && /[0-9.]/.test(raw[j])) j++;
@@ -977,65 +1074,177 @@ function buildHtmlTable(cols, rows) {
   return h;
 }
 
+// --- MS ACCESS STYLE ER DIAGRAM RENDERER ---
 function renderSchemaView() {
   if (!db) return;
   const names = getTableNames();
-  const container = document.getElementById('schemaCards');
-  const fkCard = document.getElementById('fkCard');
-  const fkList = document.getElementById('fkList');
+  const board = document.getElementById('erBoard');
   const relations = [];
 
-  container.innerHTML = names.map(name => {
+  // Optimal 3-column layout matching MS Access star/snowflake view:
+  // Col 1: users, products | Col 2: orders | Col 3: payments, order_items
+  const gridSlots = {
+    'users': 'grid-column: 1; grid-row: 1;',
+    'products': 'grid-column: 1; grid-row: 2;',
+    'orders': 'grid-column: 2; grid-row: 1 / span 2; align-self: center;',
+    'payments': 'grid-column: 3; grid-row: 1;',
+    'order_items': 'grid-column: 3; grid-row: 2;'
+  };
+
+  let boxesHtml = '';
+  names.forEach(name => {
     const info = db.exec(`PRAGMA table_info("${name}");`);
     const fkInfo = db.exec(`PRAGMA foreign_key_list("${name}");`);
-    const fkMap = {};
+    const fkCols = new Set();
     if (fkInfo.length) {
       fkInfo[0].values.forEach(row => {
-        fkMap[row[3]] = `${row[2]}.${row[4]}`;
-        relations.push({ from: `${name}.${row[3]}`, to: `${row[2]}.${row[4]}` });
+        fkCols.add(row[3]);
+        relations.push({
+          fromTable: name,
+          fromCol: row[3],
+          toTable: row[2],
+          toCol: row[4] || 'id'
+        });
       });
     }
-    const cnt = db.exec(`SELECT COUNT(*) FROM "${name}";`)[0].values[0][0];
-    const colsHtml = info.length ? info[0].values.map(col => {
+
+    const isSelected = selectedErTable === name;
+    const slotStyle = gridSlots[name] || '';
+
+    const rowsHtml = info.length ? info[0].values.map(col => {
       const colName = col[1];
-      const colType = col[2] || 'ANY';
+      const colType = (col[2] || 'ANY').replace(/\(.*\)/, '');
       const isPk = col[5] > 0;
-      const fkTarget = fkMap[colName];
+      const isFk = fkCols.has(colName);
       return `
-        <div class="col-row">
-          <span>
-            ${esc(colName)}
-            ${isPk ? '<span class="tag-pk">PK</span>' : ''}
-            ${fkTarget ? `<span class="tag-fk">FK→${esc(fkTarget)}</span>` : ''}
-          </span>
-          <span style="color:var(--orange)">${esc(colType)}</span>
+        <div class="er-field-row" data-er-row="${esc(name)}.${esc(colName)}">
+          <div class="er-field-left">
+            ${isPk ? '<span class="key-badge key-pk">PK</span>' : ''}
+            ${isFk ? '<span class="key-badge key-fk">FK</span>' : ''}
+            <span>${esc(colName)}</span>
+          </div>
+          <span class="er-field-type">${esc(colType)}</span>
         </div>
       `;
     }).join('') : '';
 
-    return `
-      <div class="card">
-        <div class="card-head">
-          <span>${esc(name)} <span style="font-weight:400; color:var(--text-dim); font-size:12px;">(${cnt} строк)</span></span>
-          <div style="display:flex; gap:6px;">
-            <button class="btn btn-purple btn-sm" onclick="openTableInEditor('${name}')">Открыть</button>
-            <button class="btn btn-danger btn-sm" onclick="dropTable('${name}')">✕</button>
+    boxesHtml += `
+      <div class="er-box ${isSelected ? 'selected' : ''}" id="er-box-${esc(name)}" style="${slotStyle}">
+        <div class="er-box-header" onclick="toggleSelectErTable('${esc(name)}')">
+          <span class="er-box-title">${esc(name)}</span>
+          <div class="er-box-actions" onclick="event.stopPropagation()">
+            <button class="er-mini-btn" title="Открыть данные" onclick="openTableInEditor('${esc(name)}')">Данные</button>
+            <button class="er-mini-del" title="Удалить таблицу" onclick="dropTable('${esc(name)}')">✕</button>
           </div>
         </div>
-        <div>${colsHtml}</div>
+        <div>${rowsHtml}</div>
       </div>
     `;
-  }).join('');
+  });
 
-  if (relations.length) {
-    fkCard.style.display = 'flex';
-    fkList.innerHTML = relations.map(r =>
-      `<div class="rel-row"><span style="color:var(--yellow);">${esc(r.from)}</span><span style="color:var(--orange);">──▶</span><span style="color:var(--purple);">${esc(r.to)}</span></div>`
-    ).join('');
-  } else {
-    fkCard.style.display = 'none';
-  }
+  board.innerHTML = `<svg id="erSvgOverlay"></svg>` + boxesHtml;
+
+  // Draw orthogonal MS Access relationship lines with 1 and ∞ markers after layout paint
+  requestAnimationFrame(() => drawErLines(relations));
 }
+
+function toggleSelectErTable(name) {
+  selectedErTable = (selectedErTable === name) ? null : name;
+  renderSchemaView();
+}
+
+function drawErLines(relations) {
+  const board = document.getElementById('erBoard');
+  const svg = document.getElementById('erSvgOverlay');
+  if (!board || !svg) return;
+
+  const boardRect = board.getBoundingClientRect();
+  svg.setAttribute('width', board.scrollWidth);
+  svg.setAttribute('height', board.scrollHeight);
+
+  // Highlight rows connected to selected table
+  document.querySelectorAll('.er-field-row').forEach(el => el.classList.remove('hl-row'));
+
+  let svgContent = '';
+  relations.forEach((rel, idx) => {
+    const fromEl = board.querySelector(`[data-er-row="${rel.fromTable}.${rel.fromCol}"]`);
+    const toEl = board.querySelector(`[data-er-row="${rel.toTable}.${rel.toCol}"]`);
+    if (!fromEl || !toEl) return;
+
+    const isHighlighted = selectedErTable &&
+      (selectedErTable === rel.fromTable || selectedErTable === rel.toTable);
+
+    if (isHighlighted) {
+      fromEl.classList.add('hl-row');
+      toEl.classList.add('hl-row');
+    }
+
+    const rFrom = fromEl.getBoundingClientRect();
+    const rTo = toEl.getBoundingClientRect();
+
+    // Determine left/right connection ports
+    let x1, y1, x2, y2, dir1, dir2;
+    y1 = rFrom.top - boardRect.top + rFrom.height / 2;
+    y2 = rTo.top - boardRect.top + rTo.height / 2;
+
+    if (rFrom.left > rTo.right) {
+      // Child (FK) is to the right of Parent (PK) -> standard left-to-right flow
+      x1 = rFrom.left - boardRect.left;
+      dir1 = -1;
+      x2 = rTo.right - boardRect.left;
+      dir2 = 1;
+    } else if (rFrom.right < rTo.left) {
+      // Child (FK) is to the left of Parent (PK)
+      x1 = rFrom.right - boardRect.left;
+      dir1 = 1;
+      x2 = rTo.left - boardRect.left;
+      dir2 = -1;
+    } else {
+      // Same column fallback: connect right edges
+      x1 = rFrom.right - boardRect.left;
+      dir1 = 1;
+      x2 = rTo.right - boardRect.left;
+      dir2 = 1;
+    }
+
+    // Offset channel slightly per index so parallel lines never overlap
+    const channelOffset = ((idx % 3) - 1) * 8;
+    const stub = 18;
+    const midX = (x1 + x2) / 2 + channelOffset;
+
+    const p1x = x1 + dir1 * stub;
+    const p2x = x2 + dir2 * stub;
+
+    const pathD = (dir1 !== dir2)
+      ? `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`
+      : `M ${x1} ${y1} L ${x1 + 22} ${y1} L ${x1 + 22} ${y2} L ${x2} ${y2}`;
+
+    const strokeColor = isHighlighted ? '#d9be75' : '#8f72b5';
+    const strokeWidth = isHighlighted ? '2.2' : '1.5';
+    const labelColor = isHighlighted ? '#d9be75' : '#b392d6';
+
+    // Draw orthogonal polyline
+    svgContent += `<path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="round" />`;
+
+    // Port dots
+    svgContent += `<circle cx="${x1}" cy="${y1}" r="2.8" fill="${strokeColor}" />`;
+    svgContent += `<circle cx="${x2}" cy="${y2}" r="2.8" fill="${strokeColor}" />`;
+
+    // MS Access Cardinality Labels: ∞ near FK (from), 1 near PK (to)
+    const fkLabelX = x1 + dir1 * 10;
+    const pkLabelX = x2 + dir2 * 9;
+    svgContent += `<text x="${fkLabelX}" y="${y1 - 5}" fill="${labelColor}" font-family="monospace" font-size="12" font-weight="bold" text-anchor="middle">∞</text>`;
+    svgContent += `<text x="${pkLabelX}" y="${y2 - 5}" fill="${labelColor}" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">1</text>`;
+  });
+
+  svg.innerHTML = svgContent;
+}
+
+window.addEventListener('resize', () => {
+  if (document.getElementById('view-schema').classList.contains('active')) {
+    renderSchemaView();
+  }
+});
 
 function openTableInEditor(name) {
   currentPeekTable = name;
