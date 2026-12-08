@@ -7,7 +7,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
 <style>
   :root {
-    /* Muted Chrome DevTools Dark Theme (Soft Purple / Warm Amber / Dusty Peach) */
+    /* Muted Chrome DevTools / VS Code Dark Palette */
     --bg-main: #1c1d21;
     --bg-card: #24262b;
     --bg-elevated: #2c2f36;
@@ -199,7 +199,7 @@
   }
   .qkey:active { background: var(--purple-bg); }
 
-  /* Editor Box */
+  /* Syntax Highlighting Editor (VS Code style) */
   .editor-card {
     background: var(--bg-card);
     border: 1px solid var(--border);
@@ -207,14 +207,55 @@
     overflow: hidden;
     flex-shrink: 0;
   }
-  #sqlEditor {
+  .code-wrapper {
+    position: relative;
+    width: 100%;
+    height: 135px;
+    background: var(--bg-input);
+    overflow: hidden;
+  }
+  #sqlHighlight, #sqlEditor {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 10px 12px;
     border: none;
     border-radius: 0;
-    min-height: 125px;
-    resize: vertical;
+    font-family: var(--mono);
     font-size: 13.5px;
+    line-height: 1.5;
+    letter-spacing: normal;
+    tab-size: 2;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  #sqlHighlight {
+    z-index: 1;
+    pointer-events: none;
     color: var(--text-main);
   }
+  #sqlEditor {
+    z-index: 2;
+    background: transparent;
+    color: transparent;
+    caret-color: var(--yellow);
+    resize: none;
+  }
+  #sqlEditor::selection {
+    background: rgba(179, 146, 214, 0.30);
+    color: transparent;
+  }
+  /* SQL Syntax Token Colors */
+  .tok-kw { color: var(--purple); font-weight: 600; }
+  .tok-fn { color: var(--yellow); }
+  .tok-str { color: var(--green); }
+  .tok-num { color: var(--orange); }
+  .tok-com { color: #636a75; font-style: italic; }
+
   .editor-bar {
     display: flex;
     gap: 6px;
@@ -387,10 +428,13 @@
     </div>
 
     <div class="editor-card">
-      <textarea id="sqlEditor" spellcheck="false" placeholder="Пишите SQL-запрос к базе БыстроЕды...">SELECT id, user_id, status, total_amount
+      <div class="code-wrapper">
+        <pre id="sqlHighlight" aria-hidden="true"></pre>
+        <textarea id="sqlEditor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="Пишите SQL-запрос к базе БыстроЕды...">SELECT id, user_id, status, total_amount
 FROM orders
 WHERE status IN ('paid', 'delivering')
   AND total_amount BETWEEN 1000 AND 3000;</textarea>
+      </div>
       <div class="editor-bar">
         <button class="btn btn-primary" style="flex:1;" onclick="executeEditorSQL()">▶ Выполнить</button>
         <button class="btn btn-purple" onclick="formatEditorSQL()">✨ Формат</button>
@@ -622,6 +666,94 @@ let peekVisible = false;
 let currentPeekTable = 'orders';
 let solvedSet = new Set(JSON.parse(localStorage.getItem('be_solved_tasks') || '[]'));
 
+// --- SQL Syntax Highlighting Engine ---
+const SQL_KEYWORDS = new Set([
+  'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'IN', 'BETWEEN', 'LIKE', 'ILIKE',
+  'IS', 'NULL', 'AS', 'DISTINCT', 'ORDER', 'BY', 'ASC', 'DESC', 'LIMIT', 'OFFSET',
+  'GROUP', 'HAVING', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'OUTER', 'CROSS', 'ON',
+  'UNION', 'ALL', 'WITH', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'OVER', 'PARTITION',
+  'CREATE', 'TABLE', 'DROP', 'ALTER', 'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET',
+  'DELETE', 'PRIMARY', 'KEY', 'REFERENCES', 'INTEGER', 'TEXT', 'NUMERIC', 'REAL',
+  'BOOLEAN', 'TRUE', 'FALSE', 'EXISTS', 'IF', 'PRAGMA', 'EXPLAIN'
+]);
+
+const SQL_FUNCTIONS = new Set([
+  'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ROW_NUMBER', 'RANK', 'DENSE_RANK',
+  'COALESCE', 'NULLIF', 'ROUND', 'LOWER', 'UPPER', 'LENGTH', 'SUBSTR', 'TRIM', 'DATE', 'DATETIME'
+]);
+
+function highlightSQLText(raw) {
+  let out = '';
+  let i = 0;
+  const n = raw.length;
+  while (i < n) {
+    // Line comment --
+    if (raw[i] === '-' && raw[i + 1] === '-') {
+      let end = raw.indexOf('\n', i);
+      if (end === -1) end = n;
+      out += `<span class="tok-com">${esc(raw.slice(i, end))}</span>`;
+      i = end;
+      continue;
+    }
+    // Single-quoted string '...'
+    if (raw[i] === "'") {
+      let j = i + 1;
+      while (j < n) {
+        if (raw[j] === "'" && raw[j + 1] === "'") { j += 2; continue; }
+        if (raw[j] === "'") { j++; break; }
+        j++;
+      }
+      out += `<span class="tok-str">${esc(raw.slice(i, j))}</span>`;
+      i = j;
+      continue;
+    }
+    // Word (keyword, function, identifier)
+    if (/[a-zA-Z_]/.test(raw[i])) {
+      let j = i;
+      while (j < n && /[a-zA-Z0-9_]/.test(raw[j])) j++;
+      const word = raw.slice(i, j);
+      const upper = word.toUpperCase();
+      if (SQL_KEYWORDS.has(upper)) {
+        out += `<span class="tok-kw">${esc(word)}</span>`;
+      } else if (SQL_FUNCTIONS.has(upper)) {
+        out += `<span class="tok-fn">${esc(word)}</span>`;
+      } else {
+        out += esc(word);
+      }
+      i = j;
+      continue;
+    }
+    // Numbers
+    if (/[0-9]/.test(raw[i]) && (i === 0 || !/[a-zA-Z_]/.test(raw[i - 1]))) {
+      let j = i;
+      while (j < n && /[0-9.]/.test(raw[j])) j++;
+      out += `<span class="tok-num">${esc(raw.slice(i, j))}</span>`;
+      i = j;
+      continue;
+    }
+    out += esc(raw[i]);
+    i++;
+  }
+  if (raw.endsWith('\n')) out += ' ';
+  return out;
+}
+
+function updateSyntaxHighlight() {
+  const editor = document.getElementById('sqlEditor');
+  const layer = document.getElementById('sqlHighlight');
+  layer.innerHTML = highlightSQLText(editor.value);
+  layer.scrollTop = editor.scrollTop;
+  layer.scrollLeft = editor.scrollLeft;
+}
+
+const sqlEditorEl = document.getElementById('sqlEditor');
+sqlEditorEl.addEventListener('input', updateSyntaxHighlight);
+sqlEditorEl.addEventListener('scroll', () => {
+  const layer = document.getElementById('sqlHighlight');
+  layer.scrollTop = sqlEditorEl.scrollTop;
+  layer.scrollLeft = sqlEditorEl.scrollLeft;
+});
+
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const target = btn.getAttribute('data-tab');
@@ -638,7 +770,10 @@ function activateTab(tabName) {
   });
   if (tabName === 'schema') renderSchemaView();
   if (tabName === 'tasks') renderTasksView();
-  if (tabName === 'editor') renderPeekDrawer();
+  if (tabName === 'editor') {
+    renderPeekDrawer();
+    updateSyntaxHighlight();
+  }
 }
 
 document.getElementById('peekToggleBtn').addEventListener('click', () => {
@@ -650,6 +785,7 @@ document.getElementById('peekToggleBtn').addEventListener('click', () => {
 });
 
 async function bootstrapSQLite() {
+  updateSyntaxHighlight();
   try {
     SQL = await initSqlJs({
       locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
@@ -758,12 +894,14 @@ function ins(txt) {
   const s = el.selectionStart, e = el.selectionEnd;
   el.value = el.value.slice(0, s) + txt + el.value.slice(e);
   el.selectionStart = el.selectionEnd = s + txt.length;
+  updateSyntaxHighlight();
   el.focus();
 }
 
 function clearEditorSQL() {
   const el = document.getElementById('sqlEditor');
   el.value = '';
+  updateSyntaxHighlight();
   el.focus();
 }
 
@@ -782,6 +920,7 @@ function formatEditorSQL() {
   });
   s = s.replace(/\s+(AND|OR)\b/g, '\n  $1');
   el.value = s;
+  updateSyntaxHighlight();
 }
 
 function setStatus(text, isOk, ms) {
