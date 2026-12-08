@@ -3,26 +3,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>БыстроЕда — SQLite Studio</title>
+<title>БыстроЕда — SQLite DevTools</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
 <style>
   :root {
-    --bg-main: #0f1115;
-    --bg-card: #171a21;
-    --bg-elevated: #1f242d;
-    --bg-input: #0b0d10;
-    --border: #2a303c;
-    --text-main: #e6e9ef;
-    --text-dim: #949ba8;
-    --text-muted: #646b78;
-    --accent: #4f9cf9;
-    --accent-bg: rgba(79, 156, 249, 0.14);
-    --accent-hover: #3b82f6;
-    --green: #34d399;
-    --green-bg: rgba(52, 211, 153, 0.13);
-    --red: #f87171;
-    --red-bg: rgba(248, 113, 113, 0.13);
-    --amber: #fbbf24;
+    /* Chrome DevTools Dark Theme Palette (Purple / Yellow / Orange) */
+    --bg-main: #202124;
+    --bg-card: #292a2d;
+    --bg-elevated: #323639;
+    --bg-input: #17181b;
+    --border: #3c4043;
+    --text-main: #e8eaed;
+    --text-dim: #9aa0a6;
+    --text-muted: #70757a;
+    
+    --purple: #c58af9;
+    --purple-bg: rgba(197, 138, 249, 0.14);
+    --yellow: #fdd663;
+    --yellow-bg: rgba(253, 214, 99, 0.14);
+    --orange: #fcad70;
+    --orange-hover: #f99b52;
+    --orange-bg: rgba(252, 173, 112, 0.14);
+    
+    --green: #81c995;
+    --green-bg: rgba(129, 201, 149, 0.14);
+    --red: #f28b82;
+    --red-bg: rgba(242, 139, 130, 0.14);
+    
     --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
@@ -45,15 +52,15 @@
     align-items: center;
     flex-shrink: 0;
   }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; color: var(--yellow); }
   .badge-engine {
     font-size: 11px;
     font-family: var(--mono);
     padding: 2px 7px;
     border-radius: 5px;
-    background: var(--green-bg);
-    color: var(--green);
-    border: 1px solid rgba(52, 211, 153, 0.3);
+    background: var(--purple-bg);
+    color: var(--purple);
+    border: 1px solid rgba(197, 138, 249, 0.35);
   }
   nav.tabs {
     display: flex;
@@ -74,9 +81,9 @@
     transition: 0.15s;
   }
   .tab-btn.active {
-    color: var(--accent);
-    border-bottom-color: var(--accent);
-    background: var(--accent-bg);
+    color: var(--yellow);
+    border-bottom-color: var(--orange);
+    background: var(--purple-bg);
   }
   main {
     flex: 1;
@@ -106,8 +113,23 @@
     white-space: nowrap;
   }
   .btn:active { opacity: 0.85; }
-  .btn-primary { background: var(--accent); color: #090d16; border-color: var(--accent); font-weight: 600; }
-  .btn-danger { background: var(--red-bg); color: var(--red); border-color: rgba(248, 113, 113, 0.35); }
+  .btn-primary {
+    background: var(--orange);
+    color: #17181b;
+    border-color: var(--orange);
+    font-weight: 700;
+  }
+  .btn-primary:active { background: var(--orange-hover); }
+  .btn-purple {
+    background: var(--purple-bg);
+    color: var(--purple);
+    border-color: rgba(197, 138, 249, 0.4);
+  }
+  .btn-danger {
+    background: var(--red-bg);
+    color: var(--red);
+    border-color: rgba(242, 139, 130, 0.35);
+  }
   .btn-sm { padding: 4px 9px; font-size: 11.5px; }
 
   input, textarea, select {
@@ -120,6 +142,7 @@
     width: 100%;
     outline: none;
   }
+  input:focus, textarea:focus { border-color: var(--purple); }
   textarea { font-family: var(--mono); line-height: 1.45; }
 
   /* Peek Drawer */
@@ -139,7 +162,7 @@
     cursor: pointer;
     font-size: 12.5px;
     font-weight: 600;
-    color: var(--text-dim);
+    color: var(--text-main);
   }
   .peek-content { padding: 10px; border-top: 1px solid var(--border); display: none; flex-direction: column; gap: 8px; }
   .peek-content.open { display: flex; }
@@ -155,21 +178,23 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .chip.active { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+  .chip.active { background: var(--yellow-bg); color: var(--yellow); border-color: var(--yellow); }
 
   /* Quick SQL Keys */
   .quick-keys { display: flex; gap: 6px; overflow-x: auto; flex-shrink: 0; padding-bottom: 2px; }
   .qkey {
     background: var(--bg-card);
-    border: 1px solid var(--border);
-    color: var(--accent);
+    border: 1px solid rgba(197, 138, 249, 0.35);
+    color: var(--purple);
     font-family: var(--mono);
     font-size: 12px;
+    font-weight: 600;
     padding: 6px 10px;
     border-radius: 6px;
     cursor: pointer;
     white-space: nowrap;
   }
+  .qkey:active { background: var(--purple-bg); }
 
   /* Editor Box */
   .editor-card {
@@ -185,6 +210,7 @@
     min-height: 125px;
     resize: vertical;
     font-size: 13.5px;
+    color: var(--text-main);
   }
   .editor-bar {
     display: flex;
@@ -205,8 +231,8 @@
     justify-content: space-between;
     flex-shrink: 0;
   }
-  .status.ok { background: var(--green-bg); border-color: rgba(52, 211, 153, 0.35); color: var(--green); }
-  .status.err { background: var(--red-bg); border-color: rgba(248, 113, 113, 0.35); color: var(--red); }
+  .status.ok { background: var(--green-bg); border-color: rgba(129, 201, 149, 0.4); color: var(--green); }
+  .status.err { background: var(--red-bg); border-color: rgba(242, 139, 130, 0.4); color: var(--red); }
 
   .table-wrap {
     flex: 1;
@@ -220,9 +246,9 @@
   .peek-wrap { max-height: 165px; min-height: 60px; }
   table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
   th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-  th { background: var(--bg-elevated); color: var(--accent); position: sticky; top: 0; z-index: 1; }
-  tr:nth-child(even) td { background: rgba(255, 255, 255, 0.015); }
-  .null-cell { color: var(--text-muted); font-style: italic; }
+  th { background: var(--bg-elevated); color: var(--yellow); position: sticky; top: 0; z-index: 1; }
+  tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+  .null-cell { color: var(--purple); font-style: italic; opacity: 0.8; }
 
   /* Cards */
   .card {
@@ -234,18 +260,18 @@
     flex-direction: column;
     gap: 8px;
   }
-  .card-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 14px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 14px; color: var(--yellow); }
   .col-row {
     display: flex;
     justify-content: space-between;
     font-family: var(--mono);
     font-size: 12px;
     padding: 4px 0;
-    border-bottom: 1px dashed rgba(255,255,255,0.06);
-    color: var(--text-dim);
+    border-bottom: 1px dashed rgba(255,255,255,0.08);
+    color: var(--text-main);
   }
-  .tag-pk { color: var(--amber); font-size: 10px; font-weight: 700; margin-left: 5px; }
-  .tag-fk { color: var(--accent); font-size: 10px; font-weight: 700; margin-left: 5px; }
+  .tag-pk { color: var(--yellow); font-size: 10px; font-weight: 700; margin-left: 5px; }
+  .tag-fk { color: var(--purple); font-size: 10px; font-weight: 700; margin-left: 5px; }
   .rel-row {
     display: flex;
     justify-content: space-between;
@@ -268,18 +294,18 @@
     flex-direction: column;
     gap: 8px;
   }
-  .task-card.done { border-color: rgba(52, 211, 153, 0.45); }
+  .task-card.done { border-color: rgba(129, 201, 149, 0.45); }
   .task-pill {
     font-size: 11px;
     padding: 2px 8px;
     border-radius: 10px;
-    background: var(--bg-elevated);
-    color: var(--text-dim);
+    background: var(--orange-bg);
+    color: var(--orange);
   }
   .task-pill.done { background: var(--green-bg); color: var(--green); }
   .banner-task {
-    background: var(--accent-bg);
-    border: 1px solid rgba(79, 156, 249, 0.4);
+    background: var(--purple-bg);
+    border: 1px solid rgba(197, 138, 249, 0.45);
     border-radius: 8px;
     padding: 10px 12px;
     display: none;
@@ -311,26 +337,26 @@
   <section id="view-editor" class="view active">
     <div id="taskBanner" class="banner-task">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <strong id="taskBannerTitle" style="font-size:13.5px;">Задача</strong>
+        <strong id="taskBannerTitle" style="font-size:13.5px; color:var(--yellow);">Задача</strong>
         <button class="btn btn-sm" onclick="closeTaskBanner()">Закрыть</button>
       </div>
-      <div id="taskBannerDesc" style="font-size:12.5px; color:var(--text-dim); line-height:1.4;"></div>
+      <div id="taskBannerDesc" style="font-size:12.5px; color:var(--text-main); line-height:1.4;"></div>
       <div style="display:flex; gap:6px;">
         <button class="btn btn-primary btn-sm" style="flex:1;" onclick="verifyCurrentTask()">Проверить решение</button>
-        <button class="btn btn-sm" onclick="showTaskHint()">Подсказка</button>
+        <button class="btn btn-purple btn-sm" onclick="showTaskHint()">Подсказка</button>
       </div>
     </div>
 
     <div class="peek-box">
       <div class="peek-head" id="peekToggleBtn">
-        <span><span id="peekArrow">▸</span> Подсмотреть таблицу <span id="peekLabelName" style="color:var(--accent); font-family:var(--mono);"></span></span>
-        <span id="peekStateText" style="font-size:11px; color:var(--text-muted);">Открыть</span>
+        <span><span id="peekArrow" style="color:var(--orange);">▸</span> Подсмотреть таблицу <span id="peekLabelName" style="color:var(--yellow); font-family:var(--mono);"></span></span>
+        <span id="peekStateText" style="font-size:11px; color:var(--purple);">Открыть</span>
       </div>
       <div id="peekDrawer" class="peek-content">
         <div id="peekChips" class="chip-row"></div>
-        <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-muted);">
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-dim);">
           <span id="peekStats">Выберите таблицу</span>
-          <button class="btn btn-sm" onclick="insertCurrentPeekName()">Вставить в запрос</button>
+          <button class="btn btn-purple btn-sm" onclick="insertCurrentPeekName()">Вставить в запрос</button>
         </div>
         <div id="peekTableWrap" class="table-wrap peek-wrap"></div>
       </div>
@@ -364,18 +390,18 @@ WHERE status IN ('paid', 'delivering')
   AND total_amount BETWEEN 1000 AND 3000;</textarea>
       <div class="editor-bar">
         <button class="btn btn-primary" style="flex:1;" onclick="executeEditorSQL()">▶ Выполнить</button>
-        <button class="btn" onclick="formatEditorSQL()">✨ Формат</button>
+        <button class="btn btn-purple" onclick="formatEditorSQL()">✨ Формат</button>
         <button class="btn" onclick="clearEditorSQL()">Очистить</button>
       </div>
     </div>
 
     <div id="statusBar" class="status">
       <span id="statusMsg">Готов к работе</span>
-      <span id="statusTime">0 мс</span>
+      <span id="statusTime" style="color:var(--orange); font-family:var(--mono);">0 мс</span>
     </div>
 
     <div id="resultBox" class="table-wrap">
-      <div style="padding:20px; text-align:center; color:var(--text-muted); font-size:13px;">
+      <div style="padding:20px; text-align:center; color:var(--text-dim); font-size:13px;">
         Нажмите «Выполнить», чтобы увидеть результат запроса
       </div>
     </div>
@@ -404,7 +430,7 @@ WHERE status IN ('paid', 'delivering')
       <div class="card-head"><span>Своя проверка по эталону</span></div>
       <p style="font-size:12px; color:var(--text-dim);">Вставьте эталонный SELECT-запрос, чтобы сверять свои решения с ним:</p>
       <textarea id="customRefInput" style="height:65px; font-size:12px;" placeholder="SELECT * FROM orders WHERE comment IS NULL;"></textarea>
-      <button class="btn" onclick="startCustomVerification()">Запустить проверку</button>
+      <button class="btn btn-purple" onclick="startCustomVerification()">Запустить проверку</button>
     </div>
 
     <div id="taskListContainer" style="display:flex; flex-direction:column; gap:10px;"></div>
@@ -417,7 +443,7 @@ WHERE status IN ('paid', 'delivering')
       <p style="font-size:12px; color:var(--text-dim);">Скачайте текущую базу для DBeaver или загрузите свой файл bystroeda.db с телефона:</p>
       <div style="display:flex; gap:8px;">
         <button class="btn btn-primary" style="flex:1;" onclick="downloadSQLiteFile()">⬇ Скачать .db</button>
-        <label class="btn" style="flex:1; cursor:pointer;">
+        <label class="btn btn-purple" style="flex:1; cursor:pointer;">
           ⬆ Загрузить .db
           <input type="file" id="dbFileInput" accept=".db,.sqlite,.sqlite3" style="display:none;" onchange="uploadSQLiteFile(event)">
         </label>
@@ -434,7 +460,7 @@ WHERE status IN ('paid', 'delivering')
     <div class="card">
       <div class="card-head"><span>Выполнить пакетный SQL-скрипт</span></div>
       <textarea id="batchScriptInput" style="height:95px; font-size:12px;" placeholder="CREATE TABLE reviews (id INTEGER PRIMARY KEY, order_id INTEGER, rating INTEGER);&#10;INSERT INTO reviews VALUES (1, 101, 5);"></textarea>
-      <button class="btn" onclick="executeBatchScript()">Выполнить скрипт</button>
+      <button class="btn btn-purple" onclick="executeBatchScript()">Выполнить скрипт</button>
     </div>
 
     <div class="card">
@@ -593,7 +619,6 @@ let peekVisible = false;
 let currentPeekTable = 'orders';
 let solvedSet = new Set(JSON.parse(localStorage.getItem('be_solved_tasks') || '[]'));
 
-// Safe Tab Navigation
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const target = btn.getAttribute('data-tab');
@@ -613,7 +638,6 @@ function activateTab(tabName) {
   if (tabName === 'editor') renderPeekDrawer();
 }
 
-// Peek Drawer Toggle
 document.getElementById('peekToggleBtn').addEventListener('click', () => {
   peekVisible = !peekVisible;
   document.getElementById('peekDrawer').classList.toggle('open', peekVisible);
@@ -622,7 +646,6 @@ document.getElementById('peekToggleBtn').addEventListener('click', () => {
   if (peekVisible) renderPeekDrawer();
 });
 
-// Initialize SQLite WASM
 async function bootstrapSQLite() {
   try {
     SQL = await initSqlJs({
@@ -690,7 +713,7 @@ function renderPeekDrawer() {
   if (!names.length) {
     labelEl.textContent = '';
     chipsEl.innerHTML = '';
-    wrapEl.innerHTML = '<div style="padding:10px; font-size:12px; color:var(--text-muted);">Нет таблиц</div>';
+    wrapEl.innerHTML = '<div style="padding:10px; font-size:12px; color:var(--text-dim);">Нет таблиц</div>';
     return;
   }
   if (!names.includes(currentPeekTable)) currentPeekTable = names[0];
@@ -709,7 +732,7 @@ function renderPeekDrawer() {
     if (!res.length) {
       const info = db.exec(`PRAGMA table_info("${currentPeekTable}");`);
       const cols = info.length ? info[0].values.map(r => r[1]).join(', ') : '';
-      wrapEl.innerHTML = `<div style="padding:10px; font-size:12px; color:var(--text-muted);">Пустая таблица (${esc(cols)})</div>`;
+      wrapEl.innerHTML = `<div style="padding:10px; font-size:12px; color:var(--text-dim);">Пустая таблица (${esc(cols)})</div>`;
       return;
     }
     wrapEl.innerHTML = buildHtmlTable(res[0].columns, res[0].values);
@@ -812,7 +835,6 @@ function buildHtmlTable(cols, rows) {
   return h;
 }
 
-/* SCHEMA VIEW */
 function renderSchemaView() {
   if (!db) return;
   const names = getTableNames();
@@ -844,7 +866,7 @@ function renderSchemaView() {
             ${isPk ? '<span class="tag-pk">PK</span>' : ''}
             ${fkTarget ? `<span class="tag-fk">FK→${esc(fkTarget)}</span>` : ''}
           </span>
-          <span style="color:var(--text-muted)">${esc(colType)}</span>
+          <span style="color:var(--orange)">${esc(colType)}</span>
         </div>
       `;
     }).join('') : '';
@@ -852,9 +874,9 @@ function renderSchemaView() {
     return `
       <div class="card">
         <div class="card-head">
-          <span>${esc(name)} <span style="font-weight:400; color:var(--text-muted); font-size:12px;">(${cnt} строк)</span></span>
+          <span>${esc(name)} <span style="font-weight:400; color:var(--text-dim); font-size:12px;">(${cnt} строк)</span></span>
           <div style="display:flex; gap:6px;">
-            <button class="btn btn-sm" onclick="openTableInEditor('${name}')">Открыть</button>
+            <button class="btn btn-purple btn-sm" onclick="openTableInEditor('${name}')">Открыть</button>
             <button class="btn btn-danger btn-sm" onclick="dropTable('${name}')">✕</button>
           </div>
         </div>
@@ -866,7 +888,7 @@ function renderSchemaView() {
   if (relations.length) {
     fkCard.style.display = 'flex';
     fkList.innerHTML = relations.map(r =>
-      `<div class="rel-row"><span>${esc(r.from)}</span><span style="color:var(--accent);">──▶</span><span style="color:var(--green);">${esc(r.to)}</span></div>`
+      `<div class="rel-row"><span style="color:var(--yellow);">${esc(r.from)}</span><span style="color:var(--orange);">──▶</span><span style="color:var(--purple);">${esc(r.to)}</span></div>`
     ).join('');
   } else {
     fkCard.style.display = 'none';
@@ -905,7 +927,6 @@ function createTableFromUI() {
   }
 }
 
-/* TASKS VIEW */
 function renderTasksView() {
   const list = document.getElementById('taskListContainer');
   list.innerHTML = ROADMAP_TASKS.map(t => {
@@ -913,11 +934,11 @@ function renderTasksView() {
     return `
       <div class="task-card ${done ? 'done' : ''}">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:var(--accent); font-weight:600;">${esc(t.week)}</span>
+          <span style="font-size:11.5px; color:var(--purple); font-weight:600;">${esc(t.week)}</span>
           <span class="task-pill ${done ? 'done' : ''}">${done ? '✓ Решено' : 'Практика'}</span>
         </div>
-        <strong style="font-size:14px;">${esc(t.title)}</strong>
-        <p style="font-size:13px; color:var(--text-dim); line-height:1.4;">${esc(t.desc)}</p>
+        <strong style="font-size:14px; color:var(--yellow);">${esc(t.title)}</strong>
+        <p style="font-size:13px; color:var(--text-main); line-height:1.4;">${esc(t.desc)}</p>
         <button class="btn btn-primary btn-sm" onclick="launchTask('${t.id}')">Решить в редакторе</button>
       </div>
     `;
@@ -997,7 +1018,6 @@ function verifyCurrentTask() {
   }
 }
 
-/* DATA & FILES VIEW */
 function downloadSQLiteFile() {
   if (!db) return;
   const data = db.export();
