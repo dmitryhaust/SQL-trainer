@@ -3,40 +3,41 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>SQL Pocket Studio</title>
+<title>БыстроЕда — SQLite Studio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
 <style>
   :root {
-    --bg-primary: #14161a;
-    --bg-secondary: #1c1f26;
-    --bg-tertiary: #262a33;
-    --bg-elevated: #22262f;
-    --text-primary: #e4e7ec;
-    --text-secondary: #8c95a4;
-    --text-muted: #616977;
-    --accent: #6b9ec8;
-    --accent-soft: rgba(107, 158, 200, 0.12);
-    --accent-hover: #5889b2;
-    --success: #5fa37a;
-    --success-soft: rgba(95, 163, 122, 0.14);
-    --error: #c96b6b;
-    --error-soft: rgba(201, 107, 107, 0.14);
-    --warning: #c49a5b;
-    --border: #2c313c;
-    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --bg-main: #0f1115;
+    --bg-card: #171a21;
+    --bg-elevated: #1f242d;
+    --bg-input: #0b0d10;
+    --border: #2a303c;
+    --text-main: #e6e9ef;
+    --text-dim: #949ba8;
+    --text-muted: #646b78;
+    --accent: #4f9cf9;
+    --accent-bg: rgba(79, 156, 249, 0.14);
+    --accent-hover: #3b82f6;
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.13);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.13);
+    --amber: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
-    font-family: var(--font-sans);
-    background: var(--bg-primary);
-    color: var(--text-primary);
+    font-family: var(--sans);
+    background: var(--bg-main);
+    color: var(--text-main);
     display: flex;
     flex-direction: column;
     height: 100dvh;
     overflow: hidden;
   }
   header {
-    background: var(--bg-secondary);
+    background: var(--bg-card);
     padding: 10px 14px;
     border-bottom: 1px solid var(--border);
     display: flex;
@@ -44,28 +45,38 @@
     align-items: center;
     flex-shrink: 0;
   }
-  .logo { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; color: var(--text-primary); }
-  .tabs {
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+  .badge-engine {
+    font-size: 11px;
+    font-family: var(--mono);
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--green-bg);
+    color: var(--green);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+  }
+  nav.tabs {
     display: flex;
-    background: var(--bg-secondary);
+    background: var(--bg-card);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
   }
-  .tab {
+  .tab-btn {
     flex: 1;
-    padding: 10px 6px;
-    text-align: center;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-secondary);
+    background: none;
+    border: none;
     border-bottom: 2px solid transparent;
+    color: var(--text-dim);
+    padding: 11px 4px;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
-    transition: color 0.15s, border-color 0.15s;
+    transition: 0.15s;
   }
-  .tab.active {
+  .tab-btn.active {
     color: var(--accent);
     border-bottom-color: var(--accent);
-    background: var(--accent-soft);
+    background: var(--accent-bg);
   }
   main {
     flex: 1;
@@ -75,216 +86,147 @@
     flex-direction: column;
     gap: 10px;
   }
-  .panel { display: none; flex-direction: column; gap: 10px; height: 100%; }
-  .panel.active { display: flex; }
+  .view { display: none; flex-direction: column; gap: 10px; flex: 1; }
+  .view.active { display: flex; }
 
-  /* Quick SQL Bar */
-  .quick-bar {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    flex-shrink: 0;
-  }
-  .quick-bar::-webkit-scrollbar { height: 3px; }
-  .quick-bar::-webkit-scrollbar-thumb { background: var(--bg-tertiary); border-radius: 3px; }
-  .q-btn {
-    background: var(--bg-secondary);
-    color: var(--accent);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .q-btn:active { background: var(--bg-tertiary); }
-
-  /* Inline Peek Drawer inside Editor */
-  .peek-drawer {
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    overflow: hidden;
-    flex-shrink: 0;
-  }
-  .peek-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 10px;
-    background: var(--bg-elevated);
-    cursor: pointer;
-    user-select: none;
-  }
-  .peek-title {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .peek-body {
-    border-top: 1px solid var(--border);
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .peek-chips {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
-  .peek-chip {
-    background: var(--bg-primary);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 4px 9px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .peek-chip.active {
-    background: var(--accent-soft);
-    color: var(--accent);
-    border-color: rgba(107, 158, 200, 0.45);
-  }
-  .peek-table-wrap {
-    max-height: 165px;
-    overflow: auto;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg-primary);
-  }
-  .peek-meta {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-
-  /* Editor */
-  .editor-wrap {
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    overflow: hidden;
-    flex-shrink: 0;
-  }
-  textarea#sqlInput {
-    width: 100%;
-    min-height: 120px;
-    background: #101216;
-    color: var(--text-primary);
-    border: none;
-    padding: 10px;
-    font-family: var(--font-mono);
-    font-size: 13.5px;
-    line-height: 1.45;
-    resize: vertical;
-    outline: none;
-  }
-  .editor-actions {
-    display: flex;
-    gap: 6px;
-    padding: 8px;
-    background: var(--bg-secondary);
-    border-top: 1px solid var(--border);
-  }
+  /* Buttons & Inputs */
   .btn {
     padding: 8px 12px;
-    border-radius: 6px;
-    border: 1px solid transparent;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-main);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 6px;
     white-space: nowrap;
   }
-  .btn-primary { background: var(--accent); color: #101318; font-weight: 600; flex: 1; }
-  .btn-primary:active { background: var(--accent-hover); }
-  .btn-secondary { background: var(--bg-tertiary); color: var(--text-primary); border-color: var(--border); }
-  .btn-secondary:active { background: #2f3440; }
-  .btn-danger { background: var(--error-soft); color: var(--error); border-color: rgba(201, 107, 107, 0.35); }
+  .btn:active { opacity: 0.85; }
+  .btn-primary { background: var(--accent); color: #090d16; border-color: var(--accent); font-weight: 600; }
+  .btn-danger { background: var(--red-bg); color: var(--red); border-color: rgba(248, 113, 113, 0.35); }
+  .btn-sm { padding: 4px 9px; font-size: 11.5px; }
 
-  /* Results */
-  .status-bar {
-    font-size: 12px;
-    padding: 7px 10px;
-    border-radius: 6px;
-    background: var(--bg-secondary);
+  input, textarea, select {
+    background: var(--bg-input);
     border: 1px solid var(--border);
+    color: var(--text-main);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 13px;
+    width: 100%;
+    outline: none;
+  }
+  textarea { font-family: var(--mono); line-height: 1.45; }
+
+  /* Peek Drawer */
+  .peek-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .peek-head {
+    padding: 8px 12px;
+    background: var(--bg-elevated);
     display: flex;
     justify-content: space-between;
     align-items: center;
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  .peek-content { padding: 10px; border-top: 1px solid var(--border); display: none; flex-direction: column; gap: 8px; }
+  .peek-content.open { display: flex; }
+  .chip-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .chip {
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .chip.active { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+
+  /* Quick SQL Keys */
+  .quick-keys { display: flex; gap: 6px; overflow-x: auto; flex-shrink: 0; padding-bottom: 2px; }
+  .qkey {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  /* Editor Box */
+  .editor-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
     flex-shrink: 0;
   }
-  .status-ok { color: var(--success); border-color: rgba(95, 163, 122, 0.35); background: var(--success-soft); }
-  .status-err { color: var(--error); border-color: rgba(201, 107, 107, 0.35); background: var(--error-soft); }
-  .table-scroll {
+  #sqlEditor {
+    border: none;
+    border-radius: 0;
+    min-height: 125px;
+    resize: vertical;
+    font-size: 13.5px;
+  }
+  .editor-bar {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    background: var(--bg-elevated);
+    border-top: 1px solid var(--border);
+  }
+
+  /* Status & Result Table */
+  .status {
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .status.ok { background: var(--green-bg); border-color: rgba(52, 211, 153, 0.35); color: var(--green); }
+  .status.err { background: var(--red-bg); border-color: rgba(248, 113, 113, 0.35); color: var(--red); }
+
+  .table-wrap {
+    flex: 1;
+    min-height: 140px;
+    max-height: 360px;
     overflow: auto;
     border: 1px solid var(--border);
     border-radius: 8px;
-    background: var(--bg-secondary);
-    flex: 1;
-    min-height: 120px;
+    background: var(--bg-card);
   }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-family: var(--font-mono); }
+  .peek-wrap { max-height: 165px; min-height: 60px; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
   th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-  th { background: var(--bg-elevated); color: var(--accent); position: sticky; top: 0; font-weight: 600; z-index: 1; }
-  tr:nth-child(even) td { background: rgba(255,255,255,0.015); }
-  .null-val { color: var(--text-muted); font-style: italic; }
+  th { background: var(--bg-elevated); color: var(--accent); position: sticky; top: 0; z-index: 1; }
+  tr:nth-child(even) td { background: rgba(255, 255, 255, 0.015); }
+  .null-cell { color: var(--text-muted); font-style: italic; }
 
-  /* Schema & Cards */
+  /* Cards */
   .card {
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px;
-  }
-  .card-title { font-weight: 600; font-size: 14px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; color: var(--text-primary); }
-  .col-list { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; }
-  .col-item { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed rgba(255,255,255,0.05); }
-  .pk-tag { color: var(--warning); font-weight: 600; font-size: 10px; margin-left: 5px; }
-  .fk-tag { color: var(--accent); font-weight: 600; font-size: 10px; margin-left: 5px; }
-
-  /* Relation Graph */
-  .rel-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .rel-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: var(--bg-primary);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 7px 10px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-  }
-  .rel-arrow { color: var(--accent); font-weight: 600; padding: 0 6px; }
-  .rel-src { color: var(--text-primary); }
-  .rel-dst { color: var(--success); }
-
-  /* Tasks */
-  .task-item {
-    background: var(--bg-secondary);
+    background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 12px;
@@ -292,234 +234,871 @@
     flex-direction: column;
     gap: 8px;
   }
-  .task-item.solved { border-color: rgba(95, 163, 122, 0.5); }
-  .task-header { display: flex; justify-content: space-between; align-items: center; }
-  .task-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--bg-tertiary); color: var(--text-secondary); }
-  .task-badge.done { background: var(--success-soft); color: var(--success); }
-
-  /* Forms */
-  input, select {
-    background: var(--bg-primary);
-    border: 1px solid var(--border);
-    color: var(--text-primary);
-    padding: 8px 10px;
-    border-radius: 6px;
-    font-size: 13px;
-    width: 100%;
-  }
-  .row-flex { display: flex; gap: 8px; align-items: center; }
-  .hint-box {
-    background: var(--accent-soft);
-    border: 1px solid rgba(107, 158, 200, 0.3);
-    border-radius: 6px;
-    padding: 8px 10px;
+  .card-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 14px; }
+  .col-row {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
     font-size: 12px;
-    color: var(--text-primary);
+    padding: 4px 0;
+    border-bottom: 1px dashed rgba(255,255,255,0.06);
+    color: var(--text-dim);
   }
+  .tag-pk { color: var(--amber); font-size: 10px; font-weight: 700; margin-left: 5px; }
+  .tag-fk { color: var(--accent); font-size: 10px; font-weight: 700; margin-left: 5px; }
+  .rel-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 10px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  /* Tasks */
+  .task-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .task-card.done { border-color: rgba(52, 211, 153, 0.45); }
+  .task-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--bg-elevated);
+    color: var(--text-dim);
+  }
+  .task-pill.done { background: var(--green-bg); color: var(--green); }
+  .banner-task {
+    background: var(--accent-bg);
+    border: 1px solid rgba(79, 156, 249, 0.4);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .banner-task.show { display: flex; }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="logo">SQL Pocket Studio</div>
-  <button class="btn btn-secondary" style="padding: 5px 10px; font-size: 12px;" onclick="resetDatabase()">Сброс БД</button>
+  <div class="brand">
+    <span>БыстроЕда SQL</span>
+    <span id="engineBadge" class="badge-engine">Загрузка SQLite...</span>
+  </div>
+  <button class="btn btn-sm" onclick="resetToDefaultDB()">Сброс БД</button>
 </header>
 
-<div class="tabs">
-  <div class="tab active" onclick="switchTab('editor', this)">Редактор</div>
-  <div class="tab" onclick="switchTab('schema', this)">Схема и таблицы</div>
-  <div class="tab" onclick="switchTab('tasks', this)">Задачи</div>
-  <div class="tab" onclick="switchTab('import', this)">Импорт</div>
-</div>
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="editor">Редактор</button>
+  <button class="tab-btn" data-tab="schema">Схема БД</button>
+  <button class="tab-btn" data-tab="tasks">Задачи</button>
+  <button class="tab-btn" data-tab="data">База и импорт</button>
+</nav>
 
 <main>
-  <!-- TAB 1: EDITOR -->
-  <div id="tab-editor" class="panel active">
-    <div id="activeTaskBanner" class="hint-box" style="display:none;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-        <strong id="bannerTaskTitle">Задача</strong>
-        <button class="btn btn-secondary" style="padding:2px 6px; font-size:11px;" onclick="clearActiveTask()">Закрыть</button>
+  <!-- VIEW 1: EDITOR -->
+  <section id="view-editor" class="view active">
+    <div id="taskBanner" class="banner-task">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong id="taskBannerTitle" style="font-size:13.5px;">Задача</strong>
+        <button class="btn btn-sm" onclick="closeTaskBanner()">Закрыть</button>
       </div>
-      <div id="bannerTaskDesc" style="margin-bottom:8px; color: var(--text-secondary);"></div>
-      <button class="btn btn-primary" style="width:100%; padding:6px;" onclick="checkActiveTask()">Проверить решение</button>
+      <div id="taskBannerDesc" style="font-size:12.5px; color:var(--text-dim); line-height:1.4;"></div>
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-primary btn-sm" style="flex:1;" onclick="verifyCurrentTask()">Проверить решение</button>
+        <button class="btn btn-sm" onclick="showTaskHint()">Подсказка</button>
+      </div>
     </div>
 
-    <!-- Collapsible Inline Table Peek -->
-    <div class="peek-drawer">
-      <div class="peek-header" onclick="togglePeekDrawer()">
-        <span class="peek-title">
-          <span id="peekChevron">▸</span>
-          <span>Подсмотреть таблицу</span>
-          <span id="peekCurrentBadge" style="font-family:var(--font-mono); color:var(--accent); font-weight:500;"></span>
-        </span>
-        <span id="peekToggleLabel" style="font-size:11px; color:var(--text-muted);">Показать</span>
+    <div class="peek-box">
+      <div class="peek-head" id="peekToggleBtn">
+        <span><span id="peekArrow">▸</span> Подсмотреть таблицу <span id="peekLabelName" style="color:var(--accent); font-family:var(--mono);"></span></span>
+        <span id="peekStateText" style="font-size:11px; color:var(--text-muted);">Открыть</span>
       </div>
-      <div id="peekBody" class="peek-body" style="display:none;">
-        <div id="peekTableChips" class="peek-chips"></div>
-        <div class="peek-meta">
-          <span id="peekInfoText">Выберите таблицу выше</span>
-          <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="insertPeekTableName()">Вставить имя в SQL</button>
+      <div id="peekDrawer" class="peek-content">
+        <div id="peekChips" class="chip-row"></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-muted);">
+          <span id="peekStats">Выберите таблицу</span>
+          <button class="btn btn-sm" onclick="insertCurrentPeekName()">Вставить в запрос</button>
         </div>
-        <div id="peekTableContainer" class="peek-table-wrap"></div>
+        <div id="peekTableWrap" class="table-wrap peek-wrap"></div>
       </div>
     </div>
 
-    <div class="quick-bar">
-      <button class="q-btn" onclick="insertToken('SELECT ')">SELECT</button>
-      <button class="q-btn" onclick="insertToken('* ')">*</button>
-      <button class="q-btn" onclick="insertToken('FROM ')">FROM</button>
-      <button class="q-btn" onclick="insertToken('WHERE ')">WHERE</button>
-      <button class="q-btn" onclick="insertToken('JOIN ')">JOIN</button>
-      <button class="q-btn" onclick="insertToken('ON ')">ON</button>
-      <button class="q-btn" onclick="insertToken('GROUP BY ')">GROUP BY</button>
-      <button class="q-btn" onclick="insertToken('HAVING ')">HAVING</button>
-      <button class="q-btn" onclick="insertToken('ORDER BY ')">ORDER BY</button>
-      <button class="q-btn" onclick="insertToken('LIMIT ')">LIMIT</button>
-      <button class="q-btn" onclick="insertToken('COUNT(*) ')">COUNT(*)</button>
-      <button class="q-btn" onclick="insertToken('SUM()')">SUM()</button>
-      <button class="q-btn" onclick="insertToken('AVG()')">AVG()</button>
-      <button class="q-btn" onclick="insertToken('AS ')">AS</button>
-      <button class="q-btn" onclick="insertToken('AND ')">AND</button>
-      <button class="q-btn" onclick="insertToken('OR ')">OR</button>
-      <button class="q-btn" onclick="insertToken('IN ()')">IN</button>
-      <button class="q-btn" onclick="insertToken('IS NULL')">IS NULL</button>
+    <div class="quick-keys">
+      <button class="qkey" onclick="ins('SELECT ')">SELECT</button>
+      <button class="qkey" onclick="ins('* ')">*</button>
+      <button class="qkey" onclick="ins('FROM ')">FROM</button>
+      <button class="qkey" onclick="ins('WHERE ')">WHERE</button>
+      <button class="qkey" onclick="ins('IN ()')">IN</button>
+      <button class="qkey" onclick="ins('BETWEEN  AND ')">BETWEEN</button>
+      <button class="qkey" onclick="ins('LIKE \'%\'')">LIKE</button>
+      <button class="qkey" onclick="ins('IS NULL')">IS NULL</button>
+      <button class="qkey" onclick="ins('GROUP BY ')">GROUP BY</button>
+      <button class="qkey" onclick="ins('HAVING ')">HAVING</button>
+      <button class="qkey" onclick="ins('JOIN ')">JOIN</button>
+      <button class="qkey" onclick="ins('LEFT JOIN ')">LEFT JOIN</button>
+      <button class="qkey" onclick="ins('ON ')">ON</button>
+      <button class="qkey" onclick="ins('ORDER BY ')">ORDER BY</button>
+      <button class="qkey" onclick="ins('LIMIT ')">LIMIT</button>
+      <button class="qkey" onclick="ins('COUNT(*) ')">COUNT(*)</button>
+      <button class="qkey" onclick="ins('SUM()')">SUM()</button>
+      <button class="qkey" onclick="ins('AS ')">AS</button>
     </div>
 
-    <div class="editor-wrap">
-      <textarea id="sqlInput" spellcheck="false" placeholder="Введите SQL-запрос...">SELECT u.name, COUNT(o.id) AS orders_cnt, SUM(o.total_amount) AS total_spent
-FROM users u
-LEFT JOIN orders o ON u.id = o.user_id
-GROUP BY u.id, u.name
-ORDER BY total_spent DESC;</textarea>
-      <div class="editor-actions">
-        <button class="btn btn-primary" onclick="runQuery()">▶ Выполнить</button>
-        <button class="btn btn-secondary" onclick="formatSqlEditor()" title="Выровнять регистр и переносы строк">✨ Формат</button>
-        <button class="btn btn-secondary" onclick="clearEditor()">Очистить</button>
+    <div class="editor-card">
+      <textarea id="sqlEditor" spellcheck="false" placeholder="Пишите SQL-запрос к базе БыстроЕды...">SELECT id, user_id, status, total_amount
+FROM orders
+WHERE status IN ('paid', 'delivering')
+  AND total_amount BETWEEN 1000 AND 3000;</textarea>
+      <div class="editor-bar">
+        <button class="btn btn-primary" style="flex:1;" onclick="executeEditorSQL()">▶ Выполнить</button>
+        <button class="btn" onclick="formatEditorSQL()">✨ Формат</button>
+        <button class="btn" onclick="clearEditorSQL()">Очистить</button>
       </div>
     </div>
 
-    <div id="statusBar" class="status-bar">
-      <span>Готов к работе</span>
-      <span id="execTime">0 мс</span>
+    <div id="statusBar" class="status">
+      <span id="statusMsg">Готов к работе</span>
+      <span id="statusTime">0 мс</span>
     </div>
 
-    <div class="table-scroll" id="resultContainer">
-      <div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">
+    <div id="resultBox" class="table-wrap">
+      <div style="padding:20px; text-align:center; color:var(--text-muted); font-size:13px;">
         Нажмите «Выполнить», чтобы увидеть результат запроса
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- TAB 2: SCHEMA & RELATIONS -->
-  <div id="tab-schema" class="panel">
-    <div id="relationsCard" class="card" style="display:none;">
-      <div class="card-title">
-        <span>Схема связей таблиц (FK → PK)</span>
-      </div>
-      <div id="relationsList" class="rel-list"></div>
+  <!-- VIEW 2: SCHEMA -->
+  <section id="view-schema" class="view">
+    <div id="fkCard" class="card" style="display:none;">
+      <div class="card-head"><span>Связи между таблицами (FK → PK)</span></div>
+      <div id="fkList" style="display:flex; flex-direction:column; gap:6px;"></div>
     </div>
 
     <div class="card">
-      <div class="card-title">
-        <span>Создать новую таблицу</span>
-      </div>
-      <div style="display:flex; flex-direction:column; gap:8px;">
-        <input id="newTableName" placeholder="Имя таблицы (например, couriers)">
-        <input id="newTableCols" placeholder="Колонки: id INT PK, order_id INT REFERENCES orders(id), name TEXT">
-        <button class="btn btn-primary" onclick="createNewTableUI()">+ Создать таблицу</button>
-      </div>
-    </div>
-    <div id="schemaList" style="display:flex; flex-direction:column; gap:10px;"></div>
-  </div>
-
-  <!-- TAB 3: TASKS & VALIDATOR -->
-  <div id="tab-tasks" class="panel">
-    <div class="card">
-      <div class="card-title">Своя проверка (Эталонный запрос)</div>
-      <p style="font-size:12px; color:var(--text-secondary); margin-bottom:8px;">
-        Вставьте эталонный SELECT-запрос, чтобы сверять свои решения с ним:
-      </p>
-      <textarea id="customRefSql" style="width:100%; height:70px; background:var(--bg-primary); color:var(--text-primary); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:var(--font-mono); font-size:12px; margin-bottom:8px;" placeholder="SELECT name FROM users WHERE city = 'Москва';"></textarea>
-      <button class="btn btn-secondary" style="width:100%;" onclick="activateCustomTask()">Задать как активную проверку</button>
+      <div class="card-head"><span>Создать таблицу вручную</span></div>
+      <input id="newTblName" placeholder="Имя таблицы (например, couriers)">
+      <input id="newTblCols" placeholder="id INTEGER PRIMARY KEY, name TEXT, phone TEXT">
+      <button class="btn btn-primary" onclick="createTableFromUI()">+ Создать таблицу</button>
     </div>
 
-    <div id="tasksList" style="display:flex; flex-direction:column; gap:10px;"></div>
-  </div>
+    <div id="schemaCards" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </section>
 
-  <!-- TAB 4: IMPORT / EXPORT -->
-  <div id="tab-import" class="panel">
+  <!-- VIEW 3: TASKS -->
+  <section id="view-tasks" class="view">
     <div class="card">
-      <div class="card-title">Импорт CSV в таблицу</div>
-      <div style="display:flex; flex-direction:column; gap:8px;">
-        <input id="csvTableName" placeholder="Имя новой таблицы (например, promo_codes)">
-        <textarea id="csvRawText" style="width:100%; height:110px; background:var(--bg-primary); color:var(--text-primary); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:var(--font-mono); font-size:12px;" placeholder="code,discount,active&#10;START10,10,1&#10;FOOD20,20,1"></textarea>
-        <button class="btn btn-primary" onclick="importCSV()">Загрузить CSV</button>
+      <div class="card-head"><span>Своя проверка по эталону</span></div>
+      <p style="font-size:12px; color:var(--text-dim);">Вставьте эталонный SELECT-запрос, чтобы сверять свои решения с ним:</p>
+      <textarea id="customRefInput" style="height:65px; font-size:12px;" placeholder="SELECT * FROM orders WHERE comment IS NULL;"></textarea>
+      <button class="btn" onclick="startCustomVerification()">Запустить проверку</button>
+    </div>
+
+    <div id="taskListContainer" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </section>
+
+  <!-- VIEW 4: DATA & FILES -->
+  <section id="view-data" class="view">
+    <div class="card">
+      <div class="card-head"><span>Файл базы данных SQLite (.db)</span></div>
+      <p style="font-size:12px; color:var(--text-dim);">Скачайте текущую базу для DBeaver или загрузите свой файл bystroeda.db с телефона:</p>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="downloadSQLiteFile()">⬇ Скачать .db</button>
+        <label class="btn" style="flex:1; cursor:pointer;">
+          ⬆ Загрузить .db
+          <input type="file" id="dbFileInput" accept=".db,.sqlite,.sqlite3" style="display:none;" onchange="uploadSQLiteFile(event)">
+        </label>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">Выполнить пакет SQL-команд</div>
-      <p style="font-size:12px; color:var(--text-secondary); margin-bottom:8px;">
-        Вставьте скрипт с CREATE TABLE и INSERT INTO (разделяйте точкой с запятой):
-      </p>
-      <textarea id="batchSqlText" style="width:100%; height:110px; background:var(--bg-primary); color:var(--text-primary); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:var(--font-mono); font-size:12px; margin-bottom:8px;" placeholder="CREATE TABLE reviews (id INT PRIMARY KEY, order_id INT REFERENCES orders(id), stars INT);&#10;INSERT INTO reviews VALUES (1, 101, 5);"></textarea>
-      <button class="btn btn-secondary" style="width:100%;" onclick="runBatchSQL()">Выполнить скрипт</button>
+      <div class="card-head"><span>Импорт CSV в таблицу</span></div>
+      <input id="csvNameInput" placeholder="Имя новой таблицы (например, promo_codes)">
+      <textarea id="csvDataInput" style="height:95px; font-size:12px;" placeholder="code,discount,is_active&#10;EDA10,10,1&#10;FAST20,20,1"></textarea>
+      <button class="btn btn-primary" onclick="importCsvTable()">Загрузить CSV</button>
     </div>
 
     <div class="card">
-      <div class="card-title">Экспорт базы в SQL-дамп</div>
-      <button class="btn btn-secondary" style="width:100%;" onclick="exportSQLDump()">Сгенерировать SQL-дамп</button>
-      <textarea id="exportOutput" readonly style="width:100%; height:100px; margin-top:8px; background:var(--bg-primary); color:var(--text-secondary); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:var(--font-mono); font-size:11px; display:none;"></textarea>
+      <div class="card-head"><span>Выполнить пакетный SQL-скрипт</span></div>
+      <textarea id="batchScriptInput" style="height:95px; font-size:12px;" placeholder="CREATE TABLE reviews (id INTEGER PRIMARY KEY, order_id INTEGER, rating INTEGER);&#10;INSERT INTO reviews VALUES (1, 101, 5);"></textarea>
+      <button class="btn" onclick="executeBatchScript()">Выполнить скрипт</button>
     </div>
-  </div>
+
+    <div class="card">
+      <div class="card-head"><span>Экспорт базы в SQL-текст</span></div>
+      <button class="btn" onclick="generateSqlExport()">Сформировать SQL-дамп</button>
+      <textarea id="sqlExportArea" readonly style="height:100px; font-size:11px; display:none;"></textarea>
+    </div>
+  </section>
 </main>
 
 <script>
-const SafeStorage = (() => {
-  const mem = {};
-  let available = false;
-  try {
-    const testKey = '__sql_test__';
-    window.localStorage.setItem(testKey, '1');
-    window.localStorage.removeItem(testKey);
-    available = true;
-  } catch (e) { available = false; }
-  return {
-    get(k) { return available ? window.localStorage.getItem(k) : (mem[k] || null); },
-    set(k, v) { if (available) { try { window.localStorage.setItem(k, v); } catch(e){} } mem[k] = v; },
-    remove(k) { if (available) { try { window.localStorage.removeItem(k); } catch(e){} } delete mem[k]; }
-  };
-})();
+const BYSTROEDA_SEED = `
+CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    created_at TEXT
+);
 
-/* SQL Formatter / Linter */
-function formatSQLText(rawSql) {
-  if (!rawSql || !rawSql.trim()) return rawSql;
+CREATE TABLE products (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    price NUMERIC(10, 2) NOT NULL
+);
 
-  // 1. Protect string literals and comments
-  const literals = [];
-  let masked = rawSql.replace(/(--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*")/g, (m) => {
-    const id = `__LIT_${literals.length}__`;
-    literals.push(m);
-    return id;
+CREATE TABLE orders (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id),
+    status TEXT NOT NULL,
+    total_amount NUMERIC(10, 2) NOT NULL,
+    comment TEXT,
+    is_express INTEGER NOT NULL,
+    created_at TEXT
+);
+
+CREATE TABLE order_items (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER REFERENCES orders(id),
+    product_id INTEGER REFERENCES products(id),
+    quantity INTEGER NOT NULL,
+    price_at_purchase NUMERIC(10, 2) NOT NULL
+);
+
+CREATE TABLE payments (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER REFERENCES orders(id),
+    status TEXT NOT NULL,
+    amount NUMERIC(10, 2) NOT NULL,
+    method TEXT NOT NULL
+);
+
+INSERT INTO users (id, name, phone, created_at) VALUES
+(1, 'Иван Петров', '+79991112233', '2026-11-01 10:00:00'),
+(2, 'Анна Смирнова', '+79992223344', '2026-11-05 14:20:00'),
+(3, 'Дмитрий Волков', '+79993334455', '2026-11-10 09:15:00'),
+(4, 'Елена Соколова', '+79994445566', '2026-11-12 18:40:00');
+
+INSERT INTO products (id, title, price) VALUES
+(10, 'Молоко 3.2% 1л', 95.00),
+(11, 'Сыр Российский 200г', 240.00),
+(12, 'Сыр Моцарелла мини', 310.00),
+(13, 'Хлеб Бородинский', 65.00),
+(14, 'Кофе зерновой 250г', 690.00),
+(15, 'Сырок глазированный', 55.00);
+
+INSERT INTO orders (id, user_id, status, total_amount, comment, is_express, created_at) VALUES
+(101, 1, 'delivered', 1250.00, 'Домофон 101', 1, '2026-12-01 12:00:00'),
+(102, 2, 'paid', 1890.00, NULL, 1, '2026-12-02 13:10:00'),
+(103, 1, 'cancelled', 600.00, 'Передумал', 0, '2026-12-02 15:00:00'),
+(104, 3, 'delivering', 2450.00, 'Оставить у двери', 1, '2026-12-03 10:05:00'),
+(105, 2, 'delivered', 3400.00, NULL, 0, '2026-12-03 19:20:00'),
+(106, 3, 'paid', 950.00, NULL, 0, '2026-12-04 11:30:00'),
+(107, 1, 'delivered', 2990.00, 'Позвонить за 5 минут', 1, '2026-12-04 16:45:00'),
+(108, 3, 'created', 1500.00, NULL, 0, '2026-12-05 09:00:00');
+
+INSERT INTO order_items (id, order_id, product_id, quantity, price_at_purchase) VALUES
+(1, 101, 10, 2, 95.00),
+(2, 101, 14, 1, 690.00),
+(3, 102, 11, 3, 240.00),
+(4, 104, 12, 2, 310.00),
+(5, 105, 14, 4, 690.00),
+(6, 107, 11, 5, 240.00);
+
+INSERT INTO payments (id, order_id, status, amount, method) VALUES
+(1, 101, 'succeeded', 1250.00, 'card'),
+(2, 102, 'succeeded', 1890.00, 'sbp'),
+(3, 103, 'refunded', 600.00, 'card'),
+(4, 104, 'succeeded', 2450.00, 'card'),
+(5, 105, 'succeeded', 3400.00, 'sbp'),
+(6, 107, 'succeeded', 2990.00, 'card');
+`;
+
+const ROADMAP_TASKS = [
+  {
+    id: 'w2_m1',
+    week: 'Неделя 2 · Микро-тема 1',
+    title: 'Списки IN и диапазоны BETWEEN',
+    desc: 'Достаньте id и total_amount из таблицы orders для заказов со статусом paid или delivering, у которых сумма от 1000 до 3000 рублей включительно.',
+    hint: 'Используйте WHERE status IN (\'paid\', \'delivering\') AND total_amount BETWEEN 1000 AND 3000;',
+    solution: "SELECT id, total_amount FROM orders WHERE status IN ('paid', 'delivering') AND total_amount BETWEEN 1000 AND 3000;"
+  },
+  {
+    id: 'w2_m2',
+    week: 'Неделя 2 · Микро-тема 2',
+    title: 'Поиск пустых значений (IS NULL)',
+    desc: 'Выведите все столбцы (*) из таблицы orders для заказов, в которых покупатель не оставил комментарий (поле comment не заполнено).',
+    hint: 'Для проверки пустоты в SQL используется оператор IS NULL, а не знак равенства =.',
+    solution: "SELECT * FROM orders WHERE comment IS NULL;"
+  },
+  {
+    id: 'w2_m3',
+    week: 'Неделя 2 · Микро-тема 3',
+    title: 'Поиск по шаблону текста (LIKE)',
+    desc: 'Найдите в таблице products все товары (id, title, price), в названии которых встречается слово «Сыр» (с большой буквы).',
+    hint: 'Используйте шаблон LIKE \'%Сыр%\' по столбцу title.',
+    solution: "SELECT id, title, price FROM products WHERE title LIKE '%Сыр%';"
+  },
+  {
+    id: 'w2_m4',
+    week: 'Неделя 2 · Микро-тема 4',
+    title: 'Сортировка ORDER BY и срез LIMIT',
+    desc: 'Выведите 3 самых дорогих выполненных заказа (status = \'delivered\') из таблицы orders (все столбцы, от самого дорогого к дешевому).',
+    hint: 'Отфильтруйте status = \'delivered\', отсортируйте ORDER BY total_amount DESC и добавьте LIMIT 3.',
+    solution: "SELECT * FROM orders WHERE status = 'delivered' ORDER BY total_amount DESC LIMIT 3;"
+  },
+  {
+    id: 'w3_m1',
+    week: 'Неделя 3 · GROUP BY и HAVING',
+    title: 'Выручка по статусам заказов',
+    desc: 'Посчитайте для каждого статуса заказа в orders количество заказов (orders_cnt) и общую сумму (total_sum), оставив только статусы с общей суммой больше 2000 рублей.',
+    hint: 'Группируйте по status через GROUP BY status, а сумму групп фильтруйте через HAVING SUM(total_amount) > 2000.',
+    solution: "SELECT status, COUNT(*) AS orders_cnt, SUM(total_amount) AS total_sum FROM orders GROUP BY status HAVING SUM(total_amount) > 2000;"
+  },
+  {
+    id: 'w4_m1',
+    week: 'Неделя 4 · LEFT JOIN + IS NULL',
+    title: 'Покупатели без единого заказа',
+    desc: 'Найдите имена (name) и телефоны (phone) пользователей из таблицы users, которые еще не оформили ни одного заказа в orders.',
+    hint: 'Сделайте LEFT JOIN orders o ON u.id = o.user_id и отфильтруйте WHERE o.id IS NULL.',
+    solution: "SELECT u.name, u.phone FROM users u LEFT JOIN orders o ON u.id = o.user_id WHERE o.id IS NULL;"
+  },
+  {
+    id: 'w5_m1',
+    week: 'Неделя 5 · CTE и Оконные функции',
+    title: 'Последний заказ каждого клиента',
+    desc: 'С помощью CTE и ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC) выведите id заказа, user_id, total_amount и created_at только для самого свежего заказа каждого покупателя.',
+    hint: 'Пронумеруйте заказы внутри каждого user_id в CTE и в основном запросе оставьте WHERE rn = 1.',
+    solution: "WITH ranked AS (SELECT id, user_id, total_amount, created_at, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC) AS rn FROM orders) SELECT id, user_id, total_amount, created_at FROM ranked WHERE rn = 1;"
+  }
+];
+
+let SQL = null;
+let db = null;
+let currentTask = null;
+let peekVisible = false;
+let currentPeekTable = 'orders';
+let solvedSet = new Set(JSON.parse(localStorage.getItem('be_solved_tasks') || '[]'));
+
+// Safe Tab Navigation
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = btn.getAttribute('data-tab');
+    activateTab(target);
   });
+});
 
-  // 2. Collapse excess whitespace into single spaces
-  masked = masked.replace(/\s+/g, ' ').trim();
+function activateTab(tabName) {
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-tab') === tabName);
+  });
+  document.querySelectorAll('.view').forEach(v => {
+    v.classList.toggle('active', v.id === 'view-' + tabName);
+  });
+  if (tabName === 'schema') renderSchemaView();
+  if (tabName === 'tasks') renderTasksView();
+  if (tabName === 'editor') renderPeekDrawer();
+}
 
-  // 3. Clean spacing around punctuation and operators
-  masked = masked
-    .replace(/\s*,\s*/g, ', ')
-    .replace(/\s*;\s*/g, ';\n')
-    .replace(/\s*\(\s*/g, '(')
-    .replace(/\s*\)\s*/g, ')')
-    .replace(/\b(COUNT|SUM|AVG|MIN|MAX|ROUND|COALESCE|UPPER|LOWER|IN)\s+\(/gi, '$1(')
-    .replace(/\)\s*([a-zA-Z_])/g, ') $1')
-    .replace(/\s*(=|!=|<>|<=|>=|<|>)\s*/g, ' $1 ');
+// Peek Drawer Toggle
+document.getElementById('peekToggleBtn').addEventListener('click', () => {
+  peekVisible = !peekVisible;
+  document.getElementById('peekDrawer').classList.toggle('open', peekVisible);
+  document.getElementById('peekArrow').textContent = peekVisible ? '▾' : '▸';
+  document.getElementById('peekStateText').textContent = peekVisible ? 'Скрыть' : 'Открыть';
+  if (peekVisible) renderPeekDrawer();
+});
 
-  // 4. Uppercase SQL keywords & built-in functions
-  const kwPattern = /\b(select|distinct|from|where|inner\s+join|left\s+outer\s+join|right\s+outer\s+join|left\s+join|right\s+join|full\s+join|cross\s+join|join|on|group\s+by|having|order\s+by|limit|offset|as|and|or|not|in|is|null|between|like|asc|desc|case|when|then|else|end|union\s+all|union|create\s+table|if\s+not\s+exists|if\s+exists|drop\s+table|insert\s+into|values|update|set|delete\s+from|primary\s+key|foreign\s+key|references|int|integer|text|real|varchar|boolean|count|sum|avg|min|max|round|coalesce|upper|lower|true|false)\b/gi;
-  masked = masked.replace(kwPattern, (m) => m.replace(/\s+/g, ' ').toUpperCase());
+// Initialize SQLite WASM
+async function bootstrapSQLite() {
+  try {
+    SQL = await initSqlJs({
+      locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+    });
+    const savedB64 = localStorage.getItem('be_sqlite_b64');
+    if (savedB64) {
+      const bin = Uint8Array.from(atob(savedB64), c => c.charCodeAt(0));
+      db = new SQL.Database(bin);
+    } else {
+      db = new SQL.Database();
+      db.run(BYSTROEDA_SEED);
+      persistDB();
+    }
+    document.getElementById('engineBadge').textContent = 'SQLite 3 WASM';
+    renderPeekDrawer();
+    renderSchemaView();
+    renderTasksView();
+  } catch (e) {
+    document.getElementById('engineBadge').textContent = 'Ошибка движка';
+    document.getElementById('engineBadge').style.color = 'var(--red)';
+    setStatus('Не удалось загрузить движок SQLite: ' + e.message, false, 0);
+  }
+}
 
-  // 5. Split multiple statements by ';' and format each
-  const stmts = masked.split(';');
-  const formattedStmts = stmts.map(st
+function persistDB() {
+  if (!db) return;
+  try {
+    const data = db.export();
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < data.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, data.subarray(i, i + chunk));
+    }
+    localStorage.setItem('be_sqlite_b64', btoa(binary));
+  } catch (e) {}
+}
+
+function resetToDefaultDB() {
+  if (!SQL) return;
+  if (!confirm('Сбросить базу данных к исходным таблицам БыстроЕды?')) return;
+  db = new SQL.Database();
+  db.run(BYSTROEDA_SEED);
+  persistDB();
+  currentPeekTable = 'orders';
+  renderPeekDrawer();
+  renderSchemaView();
+  setStatus('База БыстроЕды восстановлена', true, 0);
+}
+
+function getTableNames() {
+  if (!db) return [];
+  const res = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid;");
+  if (!res.length) return [];
+  return res[0].values.map(v => v[0]);
+}
+
+function renderPeekDrawer() {
+  const names = getTableNames();
+  const chipsEl = document.getElementById('peekChips');
+  const labelEl = document.getElementById('peekLabelName');
+  const statsEl = document.getElementById('peekStats');
+  const wrapEl = document.getElementById('peekTableWrap');
+
+  if (!names.length) {
+    labelEl.textContent = '';
+    chipsEl.innerHTML = '';
+    wrapEl.innerHTML = '<div style="padding:10px; font-size:12px; color:var(--text-muted);">Нет таблиц</div>';
+    return;
+  }
+  if (!names.includes(currentPeekTable)) currentPeekTable = names[0];
+  labelEl.textContent = `(${currentPeekTable})`;
+
+  chipsEl.innerHTML = names.map(n =>
+    `<button class="chip ${n === currentPeekTable ? 'active' : ''}" onclick="selectPeek('${n}')">${esc(n)}</button>`
+  ).join('');
+
+  try {
+    const res = db.exec(`SELECT * FROM "${currentPeekTable}" LIMIT 30;`);
+    const cntRes = db.exec(`SELECT COUNT(*) FROM "${currentPeekTable}";`);
+    const totalRows = cntRes[0].values[0][0];
+    statsEl.textContent = `Таблица: ${currentPeekTable} · строк: ${totalRows}`;
+
+    if (!res.length) {
+      const info = db.exec(`PRAGMA table_info("${currentPeekTable}");`);
+      const cols = info.length ? info[0].values.map(r => r[1]).join(', ') : '';
+      wrapEl.innerHTML = `<div style="padding:10px; font-size:12px; color:var(--text-muted);">Пустая таблица (${esc(cols)})</div>`;
+      return;
+    }
+    wrapEl.innerHTML = buildHtmlTable(res[0].columns, res[0].values);
+  } catch (e) {
+    wrapEl.innerHTML = `<div style="padding:10px; color:var(--red); font-size:12px;">${esc(e.message)}</div>`;
+  }
+}
+
+function selectPeek(name) {
+  currentPeekTable = name;
+  renderPeekDrawer();
+}
+
+function insertCurrentPeekName() {
+  if (currentPeekTable) ins(currentPeekTable + ' ');
+}
+
+function ins(txt) {
+  const el = document.getElementById('sqlEditor');
+  const s = el.selectionStart, e = el.selectionEnd;
+  el.value = el.value.slice(0, s) + txt + el.value.slice(e);
+  el.selectionStart = el.selectionEnd = s + txt.length;
+  el.focus();
+}
+
+function clearEditorSQL() {
+  const el = document.getElementById('sqlEditor');
+  el.value = '';
+  el.focus();
+}
+
+function formatEditorSQL() {
+  const el = document.getElementById('sqlEditor');
+  if (!el.value.trim()) return;
+  let s = el.value.replace(/\s+/g, ' ').trim();
+  const kws = ['SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'LEFT JOIN', 'INNER JOIN', 'JOIN', 'ON', 'AND', 'OR', 'IN', 'BETWEEN', 'LIKE', 'IS NULL', 'IS NOT NULL', 'AS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'WITH'];
+  kws.forEach(kw => {
+    const re = new RegExp('\\b' + kw.replace(' ', '\\s+') + '\\b', 'gi');
+    s = s.replace(re, kw);
+  });
+  ['FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'LEFT JOIN', 'INNER JOIN', 'JOIN'].forEach(cl => {
+    const re = new RegExp('\\s+(' + cl.replace(' ', '\\s+') + ')\\b', 'g');
+    s = s.replace(re, '\n$1');
+  });
+  s = s.replace(/\s+(AND|OR)\b/g, '\n  $1');
+  el.value = s;
+}
+
+function setStatus(text, isOk, ms) {
+  const bar = document.getElementById('statusBar');
+  bar.className = 'status ' + (isOk ? 'ok' : 'err');
+  document.getElementById('statusMsg').textContent = text;
+  document.getElementById('statusTime').textContent = ms + ' мс';
+}
+
+function executeEditorSQL() {
+  if (!db) return;
+  const query = document.getElementById('sqlEditor').value.trim();
+  if (!query) return;
+  const t0 = performance.now();
+  try {
+    const results = db.exec(query);
+    const ms = Math.round(performance.now() - t0);
+    persistDB();
+    renderPeekDrawer();
+    if (!results.length) {
+      const changed = db.getRowsModified();
+      setStatus(`Выполнено успешно (изменено строк: ${changed})`, true, ms);
+      document.getElementById('resultBox').innerHTML =
+        `<div style="padding:16px; color:var(--green); font-size:13px;">Команда выполнена. Изменено строк: ${changed}.</div>`;
+    } else {
+      const last = results[results.length - 1];
+      setStatus(`Найдено строк: ${last.values.length}`, true, ms);
+      document.getElementById('resultBox').innerHTML = buildHtmlTable(last.columns, last.values);
+    }
+  } catch (err) {
+    const ms = Math.round(performance.now() - t0);
+    setStatus('Ошибка SQL: ' + err.message, false, ms);
+    document.getElementById('resultBox').innerHTML =
+      `<div style="padding:14px; color:var(--red); font-family:var(--mono); font-size:12.5px;">${esc(err.message)}</div>`;
+  }
+}
+
+function buildHtmlTable(cols, rows) {
+  if (!rows.length) {
+    return '<div style="padding:14px; color:var(--text-dim); font-size:12.5px;">Запрос вернул 0 строк.</div>';
+  }
+  let h = '<table><thead><tr>';
+  cols.forEach(c => h += `<th>${esc(c)}</th>`);
+  h += '</tr></thead><tbody>';
+  rows.forEach(r => {
+    h += '<tr>';
+    r.forEach(val => {
+      if (val === null || val === undefined) h += '<td class="null-cell">NULL</td>';
+      else h += `<td>${esc(String(val))}</td>`;
+    });
+    h += '</tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+/* SCHEMA VIEW */
+function renderSchemaView() {
+  if (!db) return;
+  const names = getTableNames();
+  const container = document.getElementById('schemaCards');
+  const fkCard = document.getElementById('fkCard');
+  const fkList = document.getElementById('fkList');
+  const relations = [];
+
+  container.innerHTML = names.map(name => {
+    const info = db.exec(`PRAGMA table_info("${name}");`);
+    const fkInfo = db.exec(`PRAGMA foreign_key_list("${name}");`);
+    const fkMap = {};
+    if (fkInfo.length) {
+      fkInfo[0].values.forEach(row => {
+        fkMap[row[3]] = `${row[2]}.${row[4]}`;
+        relations.push({ from: `${name}.${row[3]}`, to: `${row[2]}.${row[4]}` });
+      });
+    }
+    const cnt = db.exec(`SELECT COUNT(*) FROM "${name}";`)[0].values[0][0];
+    const colsHtml = info.length ? info[0].values.map(col => {
+      const colName = col[1];
+      const colType = col[2] || 'ANY';
+      const isPk = col[5] > 0;
+      const fkTarget = fkMap[colName];
+      return `
+        <div class="col-row">
+          <span>
+            ${esc(colName)}
+            ${isPk ? '<span class="tag-pk">PK</span>' : ''}
+            ${fkTarget ? `<span class="tag-fk">FK→${esc(fkTarget)}</span>` : ''}
+          </span>
+          <span style="color:var(--text-muted)">${esc(colType)}</span>
+        </div>
+      `;
+    }).join('') : '';
+
+    return `
+      <div class="card">
+        <div class="card-head">
+          <span>${esc(name)} <span style="font-weight:400; color:var(--text-muted); font-size:12px;">(${cnt} строк)</span></span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-sm" onclick="openTableInEditor('${name}')">Открыть</button>
+            <button class="btn btn-danger btn-sm" onclick="dropTable('${name}')">✕</button>
+          </div>
+        </div>
+        <div>${colsHtml}</div>
+      </div>
+    `;
+  }).join('');
+
+  if (relations.length) {
+    fkCard.style.display = 'flex';
+    fkList.innerHTML = relations.map(r =>
+      `<div class="rel-row"><span>${esc(r.from)}</span><span style="color:var(--accent);">──▶</span><span style="color:var(--green);">${esc(r.to)}</span></div>`
+    ).join('');
+  } else {
+    fkCard.style.display = 'none';
+  }
+}
+
+function openTableInEditor(name) {
+  currentPeekTable = name;
+  peekVisible = true;
+  document.getElementById('peekDrawer').classList.add('open');
+  document.getElementById('peekArrow').textContent = '▾';
+  document.getElementById('peekStateText').textContent = 'Скрыть';
+  activateTab('editor');
+}
+
+function dropTable(name) {
+  if (!confirm(`Удалить таблицу "${name}"?`)) return;
+  db.run(`DROP TABLE "${name}";`);
+  persistDB();
+  renderSchemaView();
+}
+
+function createTableFromUI() {
+  const name = document.getElementById('newTblName').value.trim();
+  const cols = document.getElementById('newTblCols').value.trim();
+  if (!name || !cols) return alert('Заполните имя таблицы и столбцы');
+  try {
+    db.run(`CREATE TABLE "${name}" (${cols});`);
+    persistDB();
+    document.getElementById('newTblName').value = '';
+    document.getElementById('newTblCols').value = '';
+    renderSchemaView();
+    alert(`Таблица "${name}" создана!`);
+  } catch (e) {
+    alert('Ошибка: ' + e.message);
+  }
+}
+
+/* TASKS VIEW */
+function renderTasksView() {
+  const list = document.getElementById('taskListContainer');
+  list.innerHTML = ROADMAP_TASKS.map(t => {
+    const done = solvedSet.has(t.id);
+    return `
+      <div class="task-card ${done ? 'done' : ''}">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:var(--accent); font-weight:600;">${esc(t.week)}</span>
+          <span class="task-pill ${done ? 'done' : ''}">${done ? '✓ Решено' : 'Практика'}</span>
+        </div>
+        <strong style="font-size:14px;">${esc(t.title)}</strong>
+        <p style="font-size:13px; color:var(--text-dim); line-height:1.4;">${esc(t.desc)}</p>
+        <button class="btn btn-primary btn-sm" onclick="launchTask('${t.id}')">Решить в редакторе</button>
+      </div>
+    `;
+  }).join('');
+}
+
+function launchTask(id) {
+  const t = ROADMAP_TASKS.find(x => x.id === id);
+  if (!t) return;
+  currentTask = t;
+  document.getElementById('taskBannerTitle').textContent = `${t.week}: ${t.title}`;
+  document.getElementById('taskBannerDesc').textContent = t.desc;
+  document.getElementById('taskBanner').classList.add('show');
+  activateTab('editor');
+}
+
+function startCustomVerification() {
+  const ref = document.getElementById('customRefInput').value.trim();
+  if (!ref) return alert('Введите эталонный SELECT-запрос');
+  currentTask = {
+    id: 'custom',
+    title: 'Пользовательская проверка',
+    desc: 'Результат вашего запроса сравнивается с заданным эталоном.',
+    hint: 'Проверьте имена столбцов, условия фильтрации и сортировку.',
+    solution: ref
+  };
+  document.getElementById('taskBannerTitle').textContent = currentTask.title;
+  document.getElementById('taskBannerDesc').textContent = currentTask.desc;
+  document.getElementById('taskBanner').classList.add('show');
+  activateTab('editor');
+}
+
+function closeTaskBanner() {
+  currentTask = null;
+  document.getElementById('taskBanner').classList.remove('show');
+}
+
+function showTaskHint() {
+  if (currentTask && currentTask.hint) {
+    alert('Подсказка: ' + currentTask.hint);
+  }
+}
+
+function verifyCurrentTask() {
+  if (!currentTask || !db) return;
+  const userSql = document.getElementById('sqlEditor').value.trim();
+  try {
+    const uRes = db.exec(userSql);
+    const rRes = db.exec(currentTask.solution);
+    if (!uRes.length) {
+      setStatus('Ваш запрос не вернул таблицу с данными', false, 0);
+      return;
+    }
+    const uLast = uRes[uRes.length - 1];
+    const rLast = rRes[rRes.length - 1];
+    document.getElementById('resultBox').innerHTML = buildHtmlTable(uLast.columns, uLast.values);
+
+    if (uLast.values.length !== rLast.values.length) {
+      setStatus(`Неверно: ожидалось строк ${rLast.values.length}, получено ${uLast.values.length}`, false, 0);
+      return;
+    }
+    if (uLast.columns.length !== rLast.columns.length) {
+      setStatus(`Неверно: ожидалось столбцов ${rLast.columns.length}, получено ${uLast.columns.length}`, false, 0);
+      return;
+    }
+    if (JSON.stringify(uLast.values) === JSON.stringify(rLast.values)) {
+      setStatus('Верно! Результат полностью совпадает с эталоном.', true, 0);
+      if (currentTask.id !== 'custom') {
+        solvedSet.add(currentTask.id);
+        localStorage.setItem('be_solved_tasks', JSON.stringify([...solvedSet]));
+      }
+    } else {
+      setStatus('Данные не совпадают с эталоном. Проверьте фильтры или порядок сортировки.', false, 0);
+    }
+  } catch (e) {
+    setStatus('Ошибка в запросе: ' + e.message, false, 0);
+  }
+}
+
+/* DATA & FILES VIEW */
+function downloadSQLiteFile() {
+  if (!db) return;
+  const data = db.export();
+  const blob = new Blob([data], { type: 'application/x-sqlite3' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'bystroeda.db';
+  a.click();
+}
+
+function uploadSQLiteFile(event) {
+  const file = event.target.files[0];
+  if (!file || !SQL) return;
+  const reader = new FileReader();
+  reader.onload = function() {
+    try {
+      const u8 = new Uint8Array(reader.result);
+      db = new SQL.Database(u8);
+      persistDB();
+      renderPeekDrawer();
+      renderSchemaView();
+      alert(`База "${file.name}" успешно загружена!`);
+      activateTab('schema');
+    } catch (e) {
+      alert('Ошибка чтения файла БД: ' + e.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function importCsvTable() {
+  const tbl = document.getElementById('csvNameInput').value.trim().toLowerCase();
+  const raw = document.getElementById('csvDataInput').value.trim();
+  if (!tbl || !raw) return alert('Укажите имя таблицы и CSV-текст');
+  const lines = raw.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return alert('Нужна строка заголовков и минимум 1 строка данных');
+
+  const sep = lines[0].includes(';') ? ';' : ',';
+  const headers = lines[0].split(sep).map(h => h.trim().replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase());
+  const sample = lines[1].split(sep).map(v => v.trim());
+  const colsDef = headers.map((h, i) => `${h} ${sample[i] !== '' && !isNaN(Number(sample[i])) ? 'REAL' : 'TEXT'}`).join(', ');
+
+  try {
+    db.run(`DROP TABLE IF EXISTS "${tbl}";`);
+    db.run(`CREATE TABLE "${tbl}" (${colsDef});`);
+    for (let i = 1; i < lines.length; i++) {
+      const vals = lines[i].split(sep).map(v => {
+        const t = v.trim();
+        if (t === '') return 'NULL';
+        if (!isNaN(Number(t))) return t;
+        return `'${t.replace(/'/g, "''")}'`;
+      });
+      db.run(`INSERT INTO "${tbl}" VALUES (${vals.join(', ')});`);
+    }
+    persistDB();
+    alert(`Импортировано строк: ${lines.length - 1} в таблицу "${tbl}"`);
+    activateTab('schema');
+  } catch (e) {
+    alert('Ошибка импорта CSV: ' + e.message);
+  }
+}
+
+function executeBatchScript() {
+  const sql = document.getElementById('batchScriptInput').value.trim();
+  if (!sql) return;
+  try {
+    db.run(sql);
+    persistDB();
+    alert('Пакетный скрипт выполнен!');
+    activateTab('schema');
+  } catch (e) {
+    alert('Ошибка скрипта: ' + e.message);
+  }
+}
+
+function generateSqlExport() {
+  if (!db) return;
+  const names = getTableNames();
+  const out = [];
+  names.forEach(name => {
+    const schemaRow = db.exec(`SELECT sql FROM sqlite_master WHERE type='table' AND name='${name}';`);
+    if (schemaRow.length) out.push(schemaRow[0].values[0][0] + ';');
+    const dataRes = db.exec(`SELECT * FROM "${name}";`);
+    if (dataRes.length) {
+      dataRes[0].values.forEach(row => {
+        const vals = row.map(v => v === null ? 'NULL' : (typeof v === 'number' ? v : `'${String(v).replace(/'/g, "''")}'`));
+        out.push(`INSERT INTO ${name} VALUES (${vals.join(', ')});`);
+      });
+    }
+    out.push('');
+  });
+  const area = document.getElementById('sqlExportArea');
+  area.value = out.join('\n');
+  area.style.display = 'block';
+}
+
+function esc(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+bootstrapSQLite();
+</script>
+</body>
+</html>
