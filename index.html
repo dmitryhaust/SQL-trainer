@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SQL Pocket Studio</title>
+<style>
+  :root {
+    --bg-primary: #14161a;
+    --bg-secondary: #1c1f26;
+    --bg-tertiary: #262a33;
+    --bg-elevated: #22262f;
+    --text-primary: #e4e7ec;
+    --text-secondary: #8c95a4;
+    --text-muted: #616977;
+    --accent: #6b9ec8;
+    --accent-soft: rgba(107, 158, 200, 0.12);
+    --accent-hover: #5889b2;
+    --success: #5fa37a;
+    --success-soft: rgba(95, 163, 122, 0.14);
+    --error: #c96b6b;
+    --error-soft: rgba(201, 107, 107, 0.14);
+    --warning: #c49a5b;
+    --border: #2c313c;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  header {
+    background: var(--bg-secondary);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .logo { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; color: var(--text-primary); }
+  .tabs {
+    display: flex;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .tab {
+    flex: 1;
+    padding: 10px 6px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .panel { display: none; flex-direction: column; gap: 10px; height: 100%; }
+  .panel.active { display: flex; }
+
+  /* Quick SQL Bar */
+  .quick-bar {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    flex-shrink: 0;
+  }
+  .quick-bar::-webkit-scrollbar { height: 3px; }
+  .quick-bar::-webkit-scrollbar-thumb { background: var(--bg-tertiary); border-radius: 3px; }
+  .q-btn {
+    background: var(--bg-secondary);
+    color: var(--accent);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .q-btn:active { background: var(--bg-tertiary); }
+
+  /* Inline Peek Drawer inside Editor */
+  .peek-drawer {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .peek-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    background: var(--bg-elevated);
+    cursor: pointer;
+    user-select: none;
+  }
+  .peek-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .peek-body {
+    border-top: 1px solid var(--border);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .peek-chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .peek-chip {
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 4px 9px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .peek-chip.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: rgba(107, 158, 200, 0.45);
+  }
+  .peek-table-wrap {
+    max-height: 165px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-primary);
+  }
+  .peek-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  /* Editor */
+  .editor-wrap {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  textarea#sqlInput {
+    width: 100%;
+    min-height: 120px;
+    background: #101216;
+    color: var(--text-primary);
+    border: none;
+    padding: 10px;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height: 1.45;
+    resize: vertical;
+    outline: none;
+  }
+  .editor-actions {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border);
+  }
+  .btn {
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .btn-primary { background: var(--accent); color: #101318; font-weight: 600; flex: 1; }
+  .btn-primary:active { background: var(--accent-hover); }
+  .btn-secondary { background: var(--bg-tertiary); color: var(--text-primary); border-color: var(--border); }
+  .btn-secondary:active { background: #2f3440; }
+  .btn-danger { background: var(--error-soft); color: var(--error); border-color: rgba(201, 107, 107, 0.35); }
+
+  /* Results */
+  .status-bar {
+    font-size: 12px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .status-ok { color: var(--success); border-color: rgba(95, 163, 122, 0.35); background: var(--success-soft); }
+  .status-err { color: var(--error); border-color: rgba(201, 107, 107, 0.35); background: var(--error-soft); }
+  .table-scroll {
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    flex: 1;
+    min-height: 120px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-family: var(--font-mono); }
+  th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { background: var(--bg-elevated); color: var(--accent); position: sticky; top: 0; font-weight: 600; z-index: 1; }
+  tr:nth-child(even) td { background: rgba(255,255,255,0.015); }
+  .null-val { color: var(--text-muted); font-style: italic; }
+
+  /* Schema & Cards */
+  .card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .card-title { font-weight: 600; font-size: 14px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; color: var(--text-primary); }
+  .col-list { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; }
+  .col-item { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed rgba(255,255,255,0.05); }
+  .pk-tag { color: var(--warning); font-weight: 600; font-size: 10px; margin-left: 5px; }
+  .fk-tag { color: var(--accent); font-weight: 600; font-size: 10px; margin-left: 5px; }
+
+  /* Relation Graph */
+  .rel-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .rel-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .rel-arrow { color: var(--accent); font-weight: 600; padding: 0 6px; }
+  .rel-src { color: var(--text-primary); }
+  .rel-dst { color: var(--success); }
+
+  /* Tasks */
+  .task-item {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .task-item.solved { border-color: rgba(95, 163, 122, 0.5); }
+  .task-header { display: flex; justify-content: space-between; align-items: center; }
+  .task-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--bg-tertiary); color: var(--text-secondary); }
+  .task-badge.done { background: var(--success-soft); color: var(--success); }
+
+  /* Forms */
+  input, select {
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    width: 100%;
+  }
+  .row-flex { display: flex; gap: 8px; align-items: center; }
+  .hint-box {
+    background: var(--accent-soft);
+    border: 1px solid rgba(107, 158, 200, 0.3);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+    color: var(--text-primary);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">SQL Pocket Studio</div>
+  <button class="btn btn-secondary" style="padding: 5px 10px; font-size: 12px;" onclick="resetDatabase()">Сброс БД</button>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('editor', this)">Редактор</div>
+  <div class="tab" onclick="switchTab('schema', this)">Схема и таблицы</div>
+  <div class="tab" onclick="switchTab('tasks', this)">Задачи</div>
+  <div class="tab" onclick="switchTab('import', this)">Импорт</div>
+</div>
+
+<main>
+  <!-- TAB 1: EDITOR -->
+  <div id="tab-editor" class="panel active">
+    <div id="activeTaskBanner" class="hint-box" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <strong id="bannerTaskTitle">Задача</strong>
+        <button class="btn btn-secondary" style="padding:2px 6px; font-size:11px;" onclick="clearActiveTask()">Закрыть</button>
+      </div>
+      <div id="bannerTaskDesc" style="margin-bottom:8px; color: var(--text-secondary);"></div>
+      <button class="btn btn-primary" style="width:100%; padding:6px;" onclick="checkActiveTask()">Проверить решение</button>
+    </div>
+
+    <!-- Collapsible Inline Table Peek -->
+    <div class="peek-drawer">
+      <div class="peek-header" onclick="togglePeekDrawer()">
+        <span class="peek-title">
+          <span id="peekChevron">▸</span>
+          <span>Подсмотреть таблицу</span>
+          <span id="peekCurrentBadge" style="font-family:var(--font-mono); color:var(--accent); font-weight:500;"></span>
+        </span>
+        <span id="peekToggleLabel" style="font-size:11px; color:var(--text-muted);">Показать</span>
+      </div>
+      <div id="peekBody" class="peek-body" style="display:none;">
+        <div id="peekTableChips" class="peek-chips"></div>
+        <div class="peek-meta">
+          <span id="peekInfoText">Выберите таблицу выше</span>
+          <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="insertPeekTableName()">Вставить имя в SQL</button>
+        </div>
+        <div id="peekTableContainer" class="peek-table-wrap"></div>
+      </div>
+    </div>
+
+    <div class="quick-bar">
+      <button class="q-btn" onclick="insertToken('SELECT ')">SELECT</button>
+      <button class="q-btn" onclick="insertToken('* ')">*</button>
+      <button class="q-btn" onclick="insertToken('FROM ')">FROM</button>
+      <button class="q-btn" onclick="insertToken('WHERE ')">WHERE</button>
+      <button class="q-btn" onclick="insertToken('JOIN ')">JOIN</button>
+      <button class="q-btn" onclick="insertToken('ON ')">ON</button>
+      <button class="q-btn" onclick="insertToken('GROUP BY ')">GROUP BY</button>
+      <button class="q-btn" onclick="insertToken('HAVING ')">HAVING</button>
+      <button class="q-btn" onclick="insertToken('ORDER BY ')">ORDER BY</button>
+      <button class="q-btn" onclick="insertToken('LIMIT ')">LIMIT</button>
+      <button class="q-btn" onclick="insertToken('COUNT(*) ')">COUNT(*)</button>
+      <button class="q-btn" onclick="insertToken('SUM()')">SUM()</button>
+      <button class="q-btn" onclick="insertToken('AVG()')">AVG()</button>
+      <button class="q-btn" onclick="insertToken('AS ')">AS</button>
+      <button class="q-btn" onclick="insertToken('AND ')">AND</button>
+      <button class="q-btn" onclick="insertToken('OR ')">OR</button>
+      <button class="q-btn" onclick="insertToken('IN ()')">IN</button>
+      <button class="q-btn" onclick="insertToken('IS NULL')">IS NULL</button>
+    </div>
+
+    <div class="editor-wrap">
+      <textarea id="sqlInput" spellcheck="false" placeholder="Введите SQL-запрос...">SELECT u.name, COUNT(o.id) AS orders_cnt, SUM(o.total_amount) AS total_spent
+FROM users u
+LEFT JOIN orders o ON u.id = o.user_id
+GROUP BY u.id, u.name
+ORDER BY total_spent DESC;</textarea>
+      <div class="editor-actions">
+        <button class="btn btn-primary" onclick="runQuery()">▶ Выполнить</button>
+        <button class="btn btn-secondary" onclick="formatSqlEditor()" title="Выровнять регистр и переносы строк">✨ Формат</button>
+        <button class="btn btn-secondary" onclick="clearEditor()">Очистить</button>
+      </div>
+    </div>
+
+    <div id="statusBar" class="status-bar">
+      <span>Готов к работе</span>
+      <span id="execTime">0 мс</span>
+    </div>
+
+    <div class="table-scroll" id="resultContainer">
+      <div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">
+        Нажмите «Выполнить», чтобы увидеть результат запроса
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: SCHEMA & RELATIONS -->
+  <div id="tab-schema" class="panel">
+    <div id="relationsCard" class="card" style="display:none;">
+      <div class="card-title">
+        <span>Схема связей таблиц (FK → PK)</span>
+      </div>
+      <div id="relationsList" class="rel-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Создать новую таблицу</span>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <input id="newTableName" placeholder="Имя таблицы (например, couriers)">
+        <input id="newTableCols" placeholder="Колонки: id INT PK, order_id INT REFERENCES orders(id), name TEXT">
+        <button class="btn btn-primary" onclick="createNewTableUI()">+ Создать таблицу</button>
+      </div>
+    </div>
+    <div id="schemaList" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </div>
+
+  <!-- TAB 3: TASKS & VALIDATOR -->
+  <div id="tab-tasks" class="panel">
+    <div class="card">
+      <div class="card-title">Своя проверка (Эталонный запрос)</div>
+      <p style="font-size:12px; color:var(--text-secondary); margin-bottom:8px;">
+        Вставьте эталонный SELECT-запрос, чтобы сверять свои решения с ним:
+      </p>
+      <textarea id="customRefSql" style="width:100%; height:70px; background:var(--bg-primary); color:var(--text-primary); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:var(--font-mono); font-size:12px; margin-bottom:8px;" placeholder="SELECT name FROM users WHERE city = 'Москва';"></textarea>
+      <button class="btn btn-secondary" style="width:100%;" onclick="activateCustomTask()">Задать как активную проверку</button>
+    </div>
+
+    <div id="tasksList" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </div>
+
+  <!-- TAB 4: IMPORT / EXPORT -->
+  <div id="tab-import" class="panel">
+    <div class="card">
+      <div class="card-title">Импорт CSV в таблицу</div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <input id="csvTableName" placeholder="Имя новой таблицы (например, promo_codes)">
+        <textarea id="csvRawText" style="width:100%; height:110px; background:var(--bg-primary); color:var(--text-primary); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:var(--font-mono); font-size:12px;" placeholder="code,discount,active&#10;START10,10,1&#10;FOOD20,20,1"></textarea>
+        <button class="btn btn-primary" onclick="importCSV()">Загрузить CSV</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Выполнить пакет SQL-команд</div>
+      <p style="font-size:12px; color:var(--text-secondary); margin-bottom:8px;">
+        Вставьте скрипт с CREATE TABLE и INSERT INTO (разделяйте точкой с запятой):
+      </p>
+      <textarea id="batchSqlText" style="width:100%; height:110px; background:var(--bg-primary); color:var(--text-primary); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:var(--font-mono); font-size:12px; margin-bottom:8px;" placeholder="CREATE TABLE reviews (id INT PRIMARY KEY, order_id INT REFERENCES orders(id), stars INT);&#10;INSERT INTO reviews VALUES (1, 101, 5);"></textarea>
+      <button class="btn btn-secondary" style="width:100%;" onclick="runBatchSQL()">Выполнить скрипт</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Экспорт базы в SQL-дамп</div>
+      <button class="btn btn-secondary" style="width:100%;" onclick="exportSQLDump()">Сгенерировать SQL-дамп</button>
+      <textarea id="exportOutput" readonly style="width:100%; height:100px; margin-top:8px; background:var(--bg-primary); color:var(--text-secondary); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:var(--font-mono); font-size:11px; display:none;"></textarea>
+    </div>
+  </div>
+</main>
+
+<script>
+const SafeStorage = (() => {
+  const mem = {};
+  let available = false;
+  try {
+    const testKey = '__sql_test__';
+    window.localStorage.setItem(testKey, '1');
+    window.localStorage.removeItem(testKey);
+    available = true;
+  } catch (e) { available = false; }
+  return {
+    get(k) { return available ? window.localStorage.getItem(k) : (mem[k] || null); },
+    set(k, v) { if (available) { try { window.localStorage.setItem(k, v); } catch(e){} } mem[k] = v; },
+    remove(k) { if (available) { try { window.localStorage.removeItem(k); } catch(e){} } delete mem[k]; }
+  };
+})();
+
+/* SQL Formatter / Linter */
+function formatSQLText(rawSql) {
+  if (!rawSql || !rawSql.trim()) return rawSql;
+
+  // 1. Protect string literals and comments
+  const literals = [];
+  let masked = rawSql.replace(/(--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*")/g, (m) => {
+    const id = `__LIT_${literals.length}__`;
+    literals.push(m);
+    return id;
+  });
+
+  // 2. Collapse excess whitespace into single spaces
+  masked = masked.replace(/\s+/g, ' ').trim();
+
+  // 3. Clean spacing around punctuation and operators
+  masked = masked
+    .replace(/\s*,\s*/g, ', ')
+    .replace(/\s*;\s*/g, ';\n')
+    .replace(/\s*\(\s*/g, '(')
+    .replace(/\s*\)\s*/g, ')')
+    .replace(/\b(COUNT|SUM|AVG|MIN|MAX|ROUND|COALESCE|UPPER|LOWER|IN)\s+\(/gi, '$1(')
+    .replace(/\)\s*([a-zA-Z_])/g, ') $1')
+    .replace(/\s*(=|!=|<>|<=|>=|<|>)\s*/g, ' $1 ');
+
+  // 4. Uppercase SQL keywords & built-in functions
+  const kwPattern = /\b(select|distinct|from|where|inner\s+join|left\s+outer\s+join|right\s+outer\s+join|left\s+join|right\s+join|full\s+join|cross\s+join|join|on|group\s+by|having|order\s+by|limit|offset|as|and|or|not|in|is|null|between|like|asc|desc|case|when|then|else|end|union\s+all|union|create\s+table|if\s+not\s+exists|if\s+exists|drop\s+table|insert\s+into|values|update|set|delete\s+from|primary\s+key|foreign\s+key|references|int|integer|text|real|varchar|boolean|count|sum|avg|min|max|round|coalesce|upper|lower|true|false)\b/gi;
+  masked = masked.replace(kwPattern, (m) => m.replace(/\s+/g, ' ').toUpperCase());
+
+  // 5. Split multiple statements by ';' and format each
+  const stmts = masked.split(';');
+  const formattedStmts = stmts.map(st
