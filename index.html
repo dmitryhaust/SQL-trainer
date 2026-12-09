@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>БыстроЕда — SQLite DevTools</title>
+<title>SQLite DevTools</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -11,7 +11,7 @@
 
 <header>
   <div class="brand">
-    <span>Dmitrii</span>
+    <span>SQLite</span>
     <span id="engineBadge" class="badge-engine">SQLite</span>
     <span id="syncBadge" class="badge-sync" onclick="activateTab('data')" title="Настроить синхронизацию Supabase">Локально</span>
   </div>
@@ -87,7 +87,7 @@
     <div class="editor-card">
       <div class="code-wrapper">
         <pre id="sqlHighlight" aria-hidden="true"></pre>
-        <textarea id="sqlEditor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="Пишите SQL-запрос к базе БыстроЕды...">SELECT status, COUNT(*) AS orders_cnt, SUM(total_amount) AS total_sum
+        <textarea id="sqlEditor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="Пишите SQL-запрос...">SELECT status, COUNT(*) AS orders_cnt, SUM(total_amount) AS total_sum
 FROM orders
 GROUP BY status
 HAVING SUM(total_amount) > 2000;</textarea>
