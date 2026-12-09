@@ -320,16 +320,17 @@ function buildHtmlTable(cols, rows) {
   return h;
 }
 
-// --- INTERACTIVE ER DIAGRAM RENDERER (PAN & DRAG) ---
+// --- INTERACTIVE ER DIAGRAM RENDERER (PAN, DRAG & ZOOM) ---
 let currentErRelations = [];
 let erInteractionsBound = false;
+let erZoom = 1;
 
 const DEFAULT_ER_POSITIONS = {
-  'users':       { x: 24,  y: 24 },
-  'products':    { x: 24,  y: 230 },
-  'orders':      { x: 310, y: 105 },
-  'payments':    { x: 600, y: 24 },
-  'order_items': { x: 600, y: 230 }
+  'users':       { x: 36,  y: 32 },
+  'products':    { x: 36,  y: 250 },
+  'orders':      { x: 340, y: 110 },
+  'payments':    { x: 650, y: 32 },
+  'order_items': { x: 650, y: 250 }
 };
 
 function getSavedErPositions() {
@@ -346,8 +347,33 @@ function saveErPosition(name, x, y) {
   localStorage.setItem('be_er_positions_v1', JSON.stringify(saved));
 }
 
+function applyErZoom() {
+  const board = document.getElementById('erBoard');
+  const stage = document.getElementById('erStage');
+  const label = document.getElementById('erZoomLabel');
+  if (!board || !stage) return;
+
+  board.style.transform = `scale(${erZoom})`;
+  stage.style.width = Math.round(1500 * erZoom) + 'px';
+  stage.style.height = Math.round(950 * erZoom) + 'px';
+  if (label) label.textContent = Math.round(erZoom * 100) + '%';
+
+  requestAnimationFrame(() => drawErLines(currentErRelations));
+}
+
+function changeErZoom(delta) {
+  erZoom = Math.max(0.5, Math.min(1.6, +(erZoom + delta).toFixed(2)));
+  applyErZoom();
+}
+
+function resetErZoom() {
+  erZoom = 1;
+  applyErZoom();
+}
+
 function resetErLayout() {
   localStorage.removeItem('be_er_positions_v1');
+  erZoom = 1;
   const vp = document.getElementById('erViewport');
   if (vp) {
     vp.scrollLeft = 0;
@@ -370,7 +396,14 @@ function initErCanvasInteractions() {
   let origBoxLeft = 0, origBoxTop = 0;
   let hasMoved = false;
 
-  // 1. Захват шапки таблицы для перетаскивания блока
+  // Зум колёсиком мыши
+  vp.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const step = e.deltaY < 0 ? 0.08 : -0.08;
+    changeErZoom(step);
+  }, { passive: false });
+
+  // Перетаскивание таблицы за шапку
   board.addEventListener('pointerdown', (e) => {
     const header = e.target.closest('.er-box-header');
     if (!header || e.target.closest('.er-box-actions')) return;
@@ -391,7 +424,7 @@ function initErCanvasInteractions() {
     e.stopPropagation();
   });
 
-  // 2. Захват пустого поля холста для панорамирования "ладонью"
+  // Панорамирование холста "ладонью"
   vp.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.er-box')) return;
     mode = 'pan';
@@ -413,10 +446,10 @@ function initErCanvasInteractions() {
       vp.scrollLeft = origScrollLeft - dx;
       vp.scrollTop = origScrollTop - dy;
     } else if (mode === 'drag' && dragBox) {
-      const maxX = board.offsetWidth - dragBox.offsetWidth - 8;
-      const maxY = board.offsetHeight - dragBox.offsetHeight - 8;
-      const nx = Math.max(8, Math.min(maxX, origBoxLeft + dx));
-      const ny = Math.max(8, Math.min(maxY, origBoxTop + dy));
+      const maxX = board.offsetWidth - dragBox.offsetWidth - 10;
+      const maxY = board.offsetHeight - dragBox.offsetHeight - 10;
+      const nx = Math.max(10, Math.min(maxX, origBoxLeft + dx / erZoom));
+      const ny = Math.max(10, Math.min(maxY, origBoxTop + dy / erZoom));
       dragBox.style.left = nx + 'px';
       dragBox.style.top = ny + 'px';
       drawErLines(currentErRelations);
@@ -431,7 +464,6 @@ function initErCanvasInteractions() {
       if (hasMoved && dragTableName) {
         saveErPosition(dragTableName, parseFloat(dragBox.style.left), parseFloat(dragBox.style.top));
       } else if (!hasMoved && dragTableName) {
-        // Обычный клик без перетаскивания — подсвечиваем связи таблицы
         toggleSelectErTable(dragTableName);
       }
       dragBox = null;
@@ -468,8 +500,8 @@ function renderSchemaView() {
     }
 
     const pos = savedPos[name] || DEFAULT_ER_POSITIONS[name] || {
-      x: 40 + (idx % 3) * 260,
-      y: 40 + Math.floor(idx / 3) * 210
+      x: 40 + (idx % 3) * 280,
+      y: 40 + Math.floor(idx / 3) * 230
     };
 
     const isSelected = selectedErTable === name;
@@ -506,7 +538,7 @@ function renderSchemaView() {
   });
 
   board.innerHTML = `<svg id="erSvgOverlay"></svg>` + boxesHtml;
-  requestAnimationFrame(() => drawErLines(currentErRelations));
+  applyErZoom();
 }
 
 function toggleSelectErTable(name) {
@@ -543,43 +575,43 @@ function drawErLines(relations) {
     const rTo = toEl.getBoundingClientRect();
 
     let x1, y1, x2, y2, dir1, dir2;
-    y1 = rFrom.top - boardRect.top + rFrom.height / 2;
-    y2 = rTo.top - boardRect.top + rTo.height / 2;
+    y1 = (rFrom.top - boardRect.top + rFrom.height / 2) / erZoom;
+    y2 = (rTo.top - boardRect.top + rTo.height / 2) / erZoom;
 
     if (rFrom.left > rTo.right) {
-      x1 = rFrom.left - boardRect.left;
+      x1 = (rFrom.left - boardRect.left) / erZoom;
       dir1 = -1;
-      x2 = rTo.right - boardRect.left;
+      x2 = (rTo.right - boardRect.left) / erZoom;
       dir2 = 1;
     } else if (rFrom.right < rTo.left) {
-      x1 = rFrom.right - boardRect.left;
+      x1 = (rFrom.right - boardRect.left) / erZoom;
       dir1 = 1;
-      x2 = rTo.left - boardRect.left;
+      x2 = (rTo.left - boardRect.left) / erZoom;
       dir2 = -1;
     } else {
-      x1 = rFrom.right - boardRect.left;
+      x1 = (rFrom.right - boardRect.left) / erZoom;
       dir1 = 1;
-      x2 = rTo.right - boardRect.left;
+      x2 = (rTo.right - boardRect.left) / erZoom;
       dir2 = 1;
     }
 
-    const channelOffset = ((idx % 3) - 1) * 8;
+    const channelOffset = ((idx % 3) - 1) * 10;
     const midX = (x1 + x2) / 2 + channelOffset;
 
     const pathD = (dir1 !== dir2)
       ? `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`
-      : `M ${x1} ${y1} L ${x1 + 22} ${y1} L ${x1 + 22} ${y2} L ${x2} ${y2}`;
+      : `M ${x1} ${y1} L ${x1 + 24} ${y1} L ${x1 + 24} ${y2} L ${x2} ${y2}`;
 
     const strokeColor = isHighlighted ? '#d9be75' : '#8f72b5';
-    const strokeWidth = isHighlighted ? '2.2' : '1.5';
+    const strokeWidth = isHighlighted ? '2.2' : '1.6';
     const labelColor = isHighlighted ? '#d9be75' : '#b392d6';
 
     svgContent += `<path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="round" />`;
-    svgContent += `<circle cx="${x1}" cy="${y1}" r="2.8" fill="${strokeColor}" />`;
-    svgContent += `<circle cx="${x2}" cy="${y2}" r="2.8" fill="${strokeColor}" />`;
+    svgContent += `<circle cx="${x1}" cy="${y1}" r="3" fill="${strokeColor}" />`;
+    svgContent += `<circle cx="${x2}" cy="${y2}" r="3" fill="${strokeColor}" />`;
 
-    const fkLabelX = x1 + dir1 * 10;
-    const pkLabelX = x2 + dir2 * 9;
+    const fkLabelX = x1 + dir1 * 11;
+    const pkLabelX = x2 + dir2 * 10;
     svgContent += `<text x="${fkLabelX}" y="${y1 - 5}" fill="${labelColor}" font-family="monospace" font-size="12" font-weight="bold" text-anchor="middle">∞</text>`;
     svgContent += `<text x="${pkLabelX}" y="${y2 - 5}" fill="${labelColor}" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">1</text>`;
   });
