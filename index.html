@@ -54,16 +54,37 @@
     justify-content: space-between;
     align-items: center;
     flex-shrink: 0;
+    gap: 8px;
   }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; color: var(--yellow); }
+  .brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 15px; color: var(--yellow); }
   .badge-engine {
-    font-size: 11px;
+    font-size: 10.5px;
     font-family: var(--mono);
-    padding: 2px 7px;
+    padding: 2px 6px;
     border-radius: 5px;
     background: var(--purple-bg);
     color: var(--purple);
     border: 1px solid rgba(179, 146, 214, 0.25);
+  }
+  .badge-sync {
+    font-size: 10.5px;
+    font-family: var(--mono);
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--bg-elevated);
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .badge-sync.online {
+    background: var(--green-bg);
+    color: var(--green);
+    border-color: rgba(126, 179, 140, 0.35);
+  }
+  .badge-sync.err {
+    background: var(--red-bg);
+    color: var(--red);
+    border-color: rgba(207, 124, 118, 0.35);
   }
   nav.tabs {
     display: flex;
@@ -530,7 +551,8 @@
 <header>
   <div class="brand">
     <span>БыстроЕда SQL</span>
-    <span id="engineBadge" class="badge-engine">Загрузка SQLite...</span>
+    <span id="engineBadge" class="badge-engine">SQLite</span>
+    <span id="syncBadge" class="badge-sync" onclick="activateTab('data')" title="Настроить синхронизацию Supabase">Локально</span>
   </div>
   <button class="btn btn-sm" onclick="resetToDefaultDB()">Сброс БД</button>
 </header>
@@ -539,7 +561,7 @@
   <button class="tab-btn active" data-tab="editor">Редактор</button>
   <button class="tab-btn" data-tab="schema">Схема БД</button>
   <button class="tab-btn" data-tab="tasks">Задачи</button>
-  <button class="tab-btn" data-tab="data">База и импорт</button>
+  <button class="tab-btn" data-tab="data">База и облако</button>
 </nav>
 
 <main>
@@ -604,10 +626,10 @@
     <div class="editor-card">
       <div class="code-wrapper">
         <pre id="sqlHighlight" aria-hidden="true"></pre>
-        <textarea id="sqlEditor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="Пишите SQL-запрос к базе БыстроЕды...">SELECT id, user_id, status, total_amount
+        <textarea id="sqlEditor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="Пишите SQL-запрос к базе БыстроЕды...">SELECT status, COUNT(*) AS orders_cnt, SUM(total_amount) AS total_sum
 FROM orders
-WHERE status IN ('paid', 'delivering')
-  AND total_amount BETWEEN 1000 AND 3000;</textarea>
+GROUP BY status
+HAVING SUM(total_amount) > 2000;</textarea>
       </div>
       <div class="editor-bar">
         <button class="btn btn-primary" style="flex:1;" onclick="executeEditorSQL()">▶ Выполнить</button>
@@ -666,8 +688,25 @@ WHERE status IN ('paid', 'delivering')
     </div>
   </section>
 
-  <!-- VIEW 4: DATA & FILES -->
+  <!-- VIEW 4: DATA & CLOUD SYNC -->
   <section id="view-data" class="view">
+    <div class="card" style="border-color: rgba(179, 146, 214, 0.35);">
+      <div class="card-head">
+        <span>☁️ Синхронизация прогресса (Supabase)</span>
+        <span id="sbCloudStatus" style="font-size:11px; font-family:var(--mono); color:var(--text-dim);">Не настроено</span>
+      </div>
+      <p style="font-size:12px; color:var(--text-dim); line-height:1.4;">
+        Укажите данные вашего проекта Supabase и единый личный код (например, <code style="color:var(--yellow);">dima_be</code>) на ПК и телефоне — галочки решенных задач будут объединяться автоматически.
+      </p>
+      <input id="sbUrlInput" placeholder="Project URL (https://xxxx.supabase.co)">
+      <input id="sbKeyInput" type="password" placeholder="Anon Public Key (eyJhbG...)">
+      <input id="sbSyncCodeInput" placeholder="Ваш код синхронизации (например, dima2026)">
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="saveSupabaseConfig()">Сохранить и синхронизировать</button>
+        <button class="btn" onclick="syncProgressNow()">↻ Обновить</button>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-head"><span>Файл базы данных SQLite (.db)</span></div>
       <p style="font-size:12px; color:var(--text-dim);">Скачайте текущую базу для DBeaver или загрузите свой файл bystroeda.db с телефона:</p>
@@ -1228,6 +1267,125 @@ let activeWeekFilter = 'all';
 let collapsedBriefs = new Set();
 let solvedSet = new Set(JSON.parse(localStorage.getItem('be_solved_tasks_v2') || '[]'));
 
+// --- SUPABASE CLOUD SYNC ENGINE ---
+function getSupabaseConfig() {
+  return {
+    url: (localStorage.getItem('be_sb_url') || '').trim().replace(/\/+$/, ''),
+    key: (localStorage.getItem('be_sb_key') || '').trim(),
+    code: (localStorage.getItem('be_sb_code') || '').trim()
+  };
+}
+
+function loadSupabaseConfigToUI() {
+  const cfg = getSupabaseConfig();
+  const urlEl = document.getElementById('sbUrlInput');
+  const keyEl = document.getElementById('sbKeyInput');
+  const codeEl = document.getElementById('sbSyncCodeInput');
+  if (urlEl) urlEl.value = cfg.url;
+  if (keyEl) keyEl.value = cfg.key;
+  if (codeEl) codeEl.value = cfg.code;
+}
+
+function setSyncBadge(state, text) {
+  const badge = document.getElementById('syncBadge');
+  const cardStatus = document.getElementById('sbCloudStatus');
+  if (badge) {
+    badge.className = 'badge-sync' + (state === 'online' ? ' online' : state === 'err' ? ' err' : '');
+    badge.textContent = text;
+  }
+  if (cardStatus) {
+    cardStatus.style.color = state === 'online' ? 'var(--green)' : state === 'err' ? 'var(--red)' : 'var(--text-dim)';
+    cardStatus.textContent = text;
+  }
+}
+
+async function saveSupabaseConfig() {
+  const url = document.getElementById('sbUrlInput').value.trim().replace(/\/+$/, '');
+  const key = document.getElementById('sbKeyInput').value.trim();
+  const code = document.getElementById('sbSyncCodeInput').value.trim();
+
+  if (!url || !key || !code) {
+    alert('Заполните все 3 поля: Project URL, Anon Key и код синхронизации.');
+    return;
+  }
+  localStorage.setItem('be_sb_url', url);
+  localStorage.setItem('be_sb_key', key);
+  localStorage.setItem('be_sb_code', code);
+
+  await syncProgressWithSupabase(true);
+}
+
+async function syncProgressNow() {
+  await syncProgressWithSupabase(true);
+}
+
+async function syncProgressWithSupabase(showFeedback = false) {
+  const cfg = getSupabaseConfig();
+  if (!cfg.url || !cfg.key || !cfg.code) {
+    setSyncBadge('local', 'Локально');
+    return;
+  }
+
+  setSyncBadge('local', 'Синхронизация...');
+  const endpoint = `${cfg.url}/rest/v1/user_progress?sync_key=eq.${encodeURIComponent(cfg.code)}&select=solved_ids`;
+  const headers = {
+    'apikey': cfg.key,
+    'Authorization': `Bearer ${cfg.key}`,
+    'Content-Type': 'application/json'
+  };
+
+  try {
+    // 1. Pull remote progress
+    const getRes = await fetch(endpoint, { method: 'GET', headers });
+    if (!getRes.ok) {
+      throw new Error(`HTTP ${getRes.status}`);
+    }
+    const rows = await getRes.json();
+    let remoteIds = [];
+    if (Array.isArray(rows) && rows.length > 0 && Array.isArray(rows[0].solved_ids)) {
+      remoteIds = rows[0].solved_ids;
+    }
+
+    // 2. Merge local + remote (union)
+    const beforeSize = solvedSet.size;
+    remoteIds.forEach(id => solvedSet.add(id));
+    const mergedArray = [...solvedSet];
+    localStorage.setItem('be_solved_tasks_v2', JSON.stringify(mergedArray));
+
+    // 3. Push merged state back to Supabase (UPSERT)
+    const upsertUrl = `${cfg.url}/rest/v1/user_progress?on_conflict=sync_key`;
+    const postRes = await fetch(upsertUrl, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'Prefer': 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify({
+        sync_key: cfg.code,
+        solved_ids: mergedArray,
+        updated_at: new Date().toISOString()
+      })
+    });
+
+    if (!postRes.ok) {
+      throw new Error(`Upsert HTTP ${postRes.status}`);
+    }
+
+    setSyncBadge('online', `☁️ ${cfg.code} (${mergedArray.length})`);
+    if (document.getElementById('view-tasks').classList.contains('active')) {
+      renderTasksView();
+    }
+    if (showFeedback) {
+      alert(`Синхронизация успешна! Всего сохранено решенных задач: ${mergedArray.length}.`);
+    }
+  } catch (err) {
+    setSyncBadge('err', 'Ошибка облака');
+    if (showFeedback) {
+      alert('Ошибка подключения к Supabase: ' + err.message + '\nПроверьте URL, Anon Key и выполнение SQL-скрипта таблицы user_progress.');
+    }
+  }
+}
+
 // --- SQL Syntax Highlighting Engine ---
 const SQL_KEYWORDS = new Set([
   'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'IN', 'BETWEEN', 'LIKE', 'ILIKE',
@@ -1328,6 +1486,7 @@ function activateTab(tabName) {
   });
   if (tabName === 'schema') renderSchemaView();
   if (tabName === 'tasks') renderTasksView();
+  if (tabName === 'data') loadSupabaseConfigToUI();
   if (tabName === 'editor') {
     renderPeekDrawer();
     updateSyntaxHighlight();
@@ -1344,6 +1503,7 @@ document.getElementById('peekToggleBtn').addEventListener('click', () => {
 
 async function bootstrapSQLite() {
   updateSyntaxHighlight();
+  loadSupabaseConfigToUI();
   try {
     SQL = await initSqlJs({
       locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
@@ -1357,12 +1517,13 @@ async function bootstrapSQLite() {
       db.run(BYSTROEDA_SEED);
       persistDB();
     }
-    document.getElementById('engineBadge').textContent = 'SQLite 3 WASM';
+    document.getElementById('engineBadge').textContent = 'SQLite 3';
     renderPeekDrawer();
     renderSchemaView();
     renderTasksView();
+    syncProgressWithSupabase(false);
   } catch (e) {
-    document.getElementById('engineBadge').textContent = 'Ошибка движка';
+    document.getElementById('engineBadge').textContent = 'Ошибка БД';
     document.getElementById('engineBadge').style.color = 'var(--red)';
     setStatus('Не удалось загрузить движок SQLite: ' + e.message, false, 0);
   }
@@ -1890,6 +2051,7 @@ function verifyCurrentTask() {
       if (currentTask.id !== 'custom') {
         solvedSet.add(currentTask.id);
         localStorage.setItem('be_solved_tasks_v2', JSON.stringify([...solvedSet]));
+        syncProgressWithSupabase(false);
       }
     } else {
       setStatus('Данные не совпадают с эталоном. Проверьте фильтры, округление или сортировку.', false, 0);
