@@ -320,30 +320,145 @@ function buildHtmlTable(cols, rows) {
   return h;
 }
 
-// --- MS ACCESS STYLE ER DIAGRAM RENDERER ---
+// --- INTERACTIVE ER DIAGRAM RENDERER (PAN & DRAG) ---
+let currentErRelations = [];
+let erInteractionsBound = false;
+
+const DEFAULT_ER_POSITIONS = {
+  'users':       { x: 24,  y: 24 },
+  'products':    { x: 24,  y: 230 },
+  'orders':      { x: 310, y: 105 },
+  'payments':    { x: 600, y: 24 },
+  'order_items': { x: 600, y: 230 }
+};
+
+function getSavedErPositions() {
+  try {
+    return JSON.parse(localStorage.getItem('be_er_positions_v1') || '{}');
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveErPosition(name, x, y) {
+  const saved = getSavedErPositions();
+  saved[name] = { x: Math.round(x), y: Math.round(y) };
+  localStorage.setItem('be_er_positions_v1', JSON.stringify(saved));
+}
+
+function resetErLayout() {
+  localStorage.removeItem('be_er_positions_v1');
+  const vp = document.getElementById('erViewport');
+  if (vp) {
+    vp.scrollLeft = 0;
+    vp.scrollTop = 0;
+  }
+  renderSchemaView();
+}
+
+function initErCanvasInteractions() {
+  if (erInteractionsBound) return;
+  const vp = document.getElementById('erViewport');
+  const board = document.getElementById('erBoard');
+  if (!vp || !board) return;
+  erInteractionsBound = true;
+
+  let mode = null; // 'pan' | 'drag'
+  let startX = 0, startY = 0;
+  let origScrollLeft = 0, origScrollTop = 0;
+  let dragBox = null, dragTableName = null;
+  let origBoxLeft = 0, origBoxTop = 0;
+  let hasMoved = false;
+
+  // 1. Захват шапки таблицы для перетаскивания блока
+  board.addEventListener('pointerdown', (e) => {
+    const header = e.target.closest('.er-box-header');
+    if (!header || e.target.closest('.er-box-actions')) return;
+
+    const box = header.closest('.er-box');
+    if (!box) return;
+
+    mode = 'drag';
+    dragBox = box;
+    dragTableName = box.dataset.table;
+    startX = e.clientX;
+    startY = e.clientY;
+    origBoxLeft = parseFloat(box.style.left) || 0;
+    origBoxTop = parseFloat(box.style.top) || 0;
+    hasMoved = false;
+
+    box.classList.add('dragging');
+    e.stopPropagation();
+  });
+
+  // 2. Захват пустого поля холста для панорамирования "ладонью"
+  vp.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.er-box')) return;
+    mode = 'pan';
+    startX = e.clientX;
+    startY = e.clientY;
+    origScrollLeft = vp.scrollLeft;
+    origScrollTop = vp.scrollTop;
+    hasMoved = false;
+    vp.classList.add('panning');
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!mode) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasMoved = true;
+
+    if (mode === 'pan') {
+      vp.scrollLeft = origScrollLeft - dx;
+      vp.scrollTop = origScrollTop - dy;
+    } else if (mode === 'drag' && dragBox) {
+      const maxX = board.offsetWidth - dragBox.offsetWidth - 8;
+      const maxY = board.offsetHeight - dragBox.offsetHeight - 8;
+      const nx = Math.max(8, Math.min(maxX, origBoxLeft + dx));
+      const ny = Math.max(8, Math.min(maxY, origBoxTop + dy));
+      dragBox.style.left = nx + 'px';
+      dragBox.style.top = ny + 'px';
+      drawErLines(currentErRelations);
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (mode === 'pan') {
+      vp.classList.remove('panning');
+    } else if (mode === 'drag' && dragBox) {
+      dragBox.classList.remove('dragging');
+      if (hasMoved && dragTableName) {
+        saveErPosition(dragTableName, parseFloat(dragBox.style.left), parseFloat(dragBox.style.top));
+      } else if (!hasMoved && dragTableName) {
+        // Обычный клик без перетаскивания — подсвечиваем связи таблицы
+        toggleSelectErTable(dragTableName);
+      }
+      dragBox = null;
+      dragTableName = null;
+    }
+    mode = null;
+  });
+}
+
 function renderSchemaView() {
   if (!db) return;
+  initErCanvasInteractions();
+
   const names = getTableNames();
   const board = document.getElementById('erBoard');
-  const relations = [];
-
-  const gridSlots = {
-    'users': 'grid-column: 1; grid-row: 1;',
-    'products': 'grid-column: 1; grid-row: 2;',
-    'orders': 'grid-column: 2; grid-row: 1 / span 2; align-self: center;',
-    'payments': 'grid-column: 3; grid-row: 1;',
-    'order_items': 'grid-column: 3; grid-row: 2;'
-  };
+  const savedPos = getSavedErPositions();
+  currentErRelations = [];
 
   let boxesHtml = '';
-  names.forEach(name => {
+  names.forEach((name, idx) => {
     const info = db.exec(`PRAGMA table_info("${name}");`);
     const fkInfo = db.exec(`PRAGMA foreign_key_list("${name}");`);
     const fkCols = new Set();
     if (fkInfo.length) {
       fkInfo[0].values.forEach(row => {
         fkCols.add(row[3]);
-        relations.push({
+        currentErRelations.push({
           fromTable: name,
           fromCol: row[3],
           toTable: row[2],
@@ -352,8 +467,12 @@ function renderSchemaView() {
       });
     }
 
+    const pos = savedPos[name] || DEFAULT_ER_POSITIONS[name] || {
+      x: 40 + (idx % 3) * 260,
+      y: 40 + Math.floor(idx / 3) * 210
+    };
+
     const isSelected = selectedErTable === name;
-    const slotStyle = gridSlots[name] || '';
 
     const rowsHtml = info.length ? info[0].values.map(col => {
       const colName = col[1];
@@ -373,10 +492,10 @@ function renderSchemaView() {
     }).join('') : '';
 
     boxesHtml += `
-      <div class="er-box ${isSelected ? 'selected' : ''}" id="er-box-${esc(name)}" style="${slotStyle}">
-        <div class="er-box-header" onclick="toggleSelectErTable('${esc(name)}')">
+      <div class="er-box ${isSelected ? 'selected' : ''}" id="er-box-${esc(name)}" data-table="${esc(name)}" style="left:${pos.x}px; top:${pos.y}px;">
+        <div class="er-box-header">
           <span class="er-box-title">${esc(name)}</span>
-          <div class="er-box-actions" onclick="event.stopPropagation()">
+          <div class="er-box-actions" onpointerdown="event.stopPropagation()">
             <button class="er-mini-btn" title="Открыть данные" onclick="openTableInEditor('${esc(name)}')">Данные</button>
             <button class="er-mini-del" title="Удалить таблицу" onclick="dropTable('${esc(name)}')">✕</button>
           </div>
@@ -387,7 +506,7 @@ function renderSchemaView() {
   });
 
   board.innerHTML = `<svg id="erSvgOverlay"></svg>` + boxesHtml;
-  requestAnimationFrame(() => drawErLines(relations));
+  requestAnimationFrame(() => drawErLines(currentErRelations));
 }
 
 function toggleSelectErTable(name) {
@@ -401,8 +520,8 @@ function drawErLines(relations) {
   if (!board || !svg) return;
 
   const boardRect = board.getBoundingClientRect();
-  svg.setAttribute('width', board.scrollWidth);
-  svg.setAttribute('height', board.scrollHeight);
+  svg.setAttribute('width', board.offsetWidth);
+  svg.setAttribute('height', board.offsetHeight);
 
   document.querySelectorAll('.er-field-row').forEach(el => el.classList.remove('hl-row'));
 
@@ -466,44 +585,6 @@ function drawErLines(relations) {
   });
 
   svg.innerHTML = svgContent;
-}
-
-window.addEventListener('resize', () => {
-  if (document.getElementById('view-schema').classList.contains('active')) {
-    renderSchemaView();
-  }
-});
-
-function openTableInEditor(name) {
-  currentPeekTable = name;
-  peekVisible = true;
-  document.getElementById('peekDrawer').classList.add('open');
-  document.getElementById('peekArrow').textContent = '▾';
-  document.getElementById('peekStateText').textContent = 'Скрыть';
-  activateTab('editor');
-}
-
-function dropTable(name) {
-  if (!confirm(`Удалить таблицу "${name}"?`)) return;
-  db.run(`DROP TABLE "${name}";`);
-  persistDB();
-  renderSchemaView();
-}
-
-function createTableFromUI() {
-  const name = document.getElementById('newTblName').value.trim();
-  const cols = document.getElementById('newTblCols').value.trim();
-  if (!name || !cols) return alert('Заполните имя таблицы и столбцы');
-  try {
-    db.run(`CREATE TABLE "${name}" (${cols});`);
-    persistDB();
-    document.getElementById('newTblName').value = '';
-    document.getElementById('newTblCols').value = '';
-    renderSchemaView();
-    alert(`Таблица "${name}" создана!`);
-  } catch (e) {
-    alert('Ошибка: ' + e.message);
-  }
 }
 
 // --- TASKS & BRIEFS RENDERER ---
