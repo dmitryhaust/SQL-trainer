@@ -351,11 +351,13 @@ function applyErZoom() {
   const board = document.getElementById('erBoard');
   const stage = document.getElementById('erStage');
   const label = document.getElementById('erZoomLabel');
-  if (!board || !stage) return;
+  if (!board) return;
 
   board.style.transform = `scale(${erZoom})`;
-  stage.style.width = Math.round(1500 * erZoom) + 'px';
-  stage.style.height = Math.round(950 * erZoom) + 'px';
+  if (stage) {
+    stage.style.width = Math.round(1500 * erZoom) + 'px';
+    stage.style.height = Math.round(950 * erZoom) + 'px';
+  }
   if (label) label.textContent = Math.round(erZoom * 100) + '%';
 
   requestAnimationFrame(() => drawErLines(currentErRelations));
@@ -617,6 +619,44 @@ function drawErLines(relations) {
   });
 
   svg.innerHTML = svgContent;
+}
+
+window.addEventListener('resize', () => {
+  if (document.getElementById('view-schema').classList.contains('active')) {
+    renderSchemaView();
+  }
+});
+
+function openTableInEditor(name) {
+  currentPeekTable = name;
+  peekVisible = true;
+  document.getElementById('peekDrawer').classList.add('open');
+  document.getElementById('peekArrow').textContent = '▾';
+  document.getElementById('peekStateText').textContent = 'Скрыть';
+  activateTab('editor');
+}
+
+function dropTable(name) {
+  if (!confirm(`Удалить таблицу "${name}"?`)) return;
+  db.run(`DROP TABLE "${name}";`);
+  persistDB();
+  renderSchemaView();
+}
+
+function createTableFromUI() {
+  const name = document.getElementById('newTblName').value.trim();
+  const cols = document.getElementById('newTblCols').value.trim();
+  if (!name || !cols) return alert('Заполните имя таблицы и столбцы');
+  try {
+    db.run(`CREATE TABLE "${name}" (${cols});`);
+    persistDB();
+    document.getElementById('newTblName').value = '';
+    document.getElementById('newTblCols').value = '';
+    renderSchemaView();
+    alert(`Таблица "${name}" создана!`);
+  } catch (e) {
+    alert('Ошибка: ' + e.message);
+  }
 }
 
 // --- TASKS & BRIEFS RENDERER ---
