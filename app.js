@@ -129,9 +129,24 @@ async function bootstrapSQLite() {
   updateSyntaxHighlight();
   loadSupabaseConfigToUI();
   try {
-    SQL = await initSqlJs({
-      locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
-    });
+    // Ждём до 3 секунд, если грузится резервный CDN
+    for (let i = 0; i < 30 && typeof initSqlJs === 'undefined'; i++) {
+      await new Promise(r => setTimeout(r, 100));
+    }
+    if (typeof initSqlJs === 'undefined') {
+      throw new Error('Не удалось скачать sql-wasm.js (проверьте Brave Shields или VPN)');
+    }
+
+    try {
+      SQL = await initSqlJs({
+        locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+      });
+    } catch (cdnErr) {
+      SQL = await initSqlJs({
+        locateFile: file => `https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/${file}`
+      });
+    }
+
     const savedB64 = localStorage.getItem('be_sqlite_b64');
     if (savedB64) {
       const bin = Uint8Array.from(atob(savedB64), c => c.charCodeAt(0));
