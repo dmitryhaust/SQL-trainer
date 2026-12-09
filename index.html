@@ -113,25 +113,33 @@ HAVING SUM(total_amount) > 2000;</textarea>
 
 <!-- VIEW 2: SCHEMA (INTERACTIVE ER DIAGRAM) -->
   <section id="view-schema" class="view">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:0 2px;">
-      <span style="font-size:12px; color:var(--text-dim);">Тяни холст ладонью · перетаскивай таблицы за шапку</span>
-      <div style="display:flex; align-items:center; gap:8px;">
-        <button class="btn btn-sm" onclick="resetErLayout()">Сбросить вид</button>
-        <span style="font-size:11px; font-family:var(--mono); color:var(--purple);">1 ── ∞</span>
+    <div class="er-toolbar">
+      <span class="er-hint-text">Тяни холст ладонью · колёсико — масштаб · перетаскивай таблицы за шапку</span>
+      <div class="er-controls">
+        <div class="er-zoom-group">
+          <button class="btn btn-sm" onclick="changeErZoom(-0.1)" title="Отдалить">−</button>
+          <span id="erZoomLabel" class="er-zoom-val" onclick="resetErZoom()" title="Сбросить масштаб до 100%">100%</span>
+          <button class="btn btn-sm" onclick="changeErZoom(0.1)" title="Приблизить">+</button>
+        </div>
+        <button class="btn btn-sm" onclick="resetErLayout()">Сбросить раскладку</button>
       </div>
     </div>
 
     <div class="er-viewport" id="erViewport">
-      <div class="er-board" id="erBoard">
-        <svg id="erSvgOverlay"></svg>
+      <div class="er-stage" id="erStage">
+        <div class="er-board" id="erBoard">
+          <svg id="erSvgOverlay"></svg>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><span>Создать новую таблицу</span></div>
-      <input id="newTblName" placeholder="Имя таблицы (например, couriers)">
-      <input id="newTblCols" placeholder="id INTEGER PRIMARY KEY, name TEXT, order_id INTEGER REFERENCES orders(id)">
-      <button class="btn btn-primary" onclick="createTableFromUI()">+ Создать таблицу</button>
+    <div class="card" style="margin-top: 12px; flex-shrink: 0;">
+      <div class="card-head"><span>+ Создать новую таблицу</span></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input id="newTblName" style="flex:1; min-width:180px;" placeholder="Имя таблицы (например, couriers)">
+        <input id="newTblCols" style="flex:2; min-width:260px;" placeholder="id INTEGER PRIMARY KEY, name TEXT, order_id INTEGER REFERENCES orders(id)">
+        <button class="btn btn-primary" onclick="createTableFromUI()">Создать таблицу</button>
+      </div>
     </div>
   </section>
 
