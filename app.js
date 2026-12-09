@@ -1,0 +1,788 @@
+let SQL = null;
+let db = null;
+let currentTask = null;
+let currentModule = null;
+let bannerBriefVisible = false;
+let peekVisible = false;
+let currentPeekTable = 'orders';
+let selectedErTable = null;
+let activeWeekFilter = 'all';
+let collapsedBriefs = new Set();
+let solvedSet = new Set(JSON.parse(localStorage.getItem('be_solved_tasks_v2') || '[]'));
+
+// --- SQL Syntax Highlighting Engine ---
+const SQL_KEYWORDS = new Set([
+  'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'IN', 'BETWEEN', 'LIKE', 'ILIKE',
+  'IS', 'NULL', 'AS', 'DISTINCT', 'ORDER', 'BY', 'ASC', 'DESC', 'LIMIT', 'OFFSET',
+  'GROUP', 'HAVING', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'OUTER', 'CROSS', 'ON',
+  'UNION', 'ALL', 'WITH', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'OVER', 'PARTITION',
+  'CREATE', 'TABLE', 'DROP', 'ALTER', 'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET',
+  'DELETE', 'PRIMARY', 'KEY', 'REFERENCES', 'INTEGER', 'TEXT', 'NUMERIC', 'REAL',
+  'BOOLEAN', 'TRUE', 'FALSE', 'EXISTS', 'IF', 'PRAGMA', 'EXPLAIN'
+]);
+
+const SQL_FUNCTIONS = new Set([
+  'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ROW_NUMBER', 'RANK', 'DENSE_RANK',
+  'COALESCE', 'NULLIF', 'ROUND', 'LOWER', 'UPPER', 'LENGTH', 'SUBSTR', 'TRIM', 'DATE', 'DATETIME'
+]);
+
+function highlightSQLText(raw) {
+  let out = '';
+  let i = 0;
+  const n = raw.length;
+  while (i < n) {
+    if (raw[i] === '-' && raw[i + 1] === '-') {
+      let end = raw.indexOf('\n', i);
+      if (end === -1) end = n;
+      out += `<span class="tok-com">${esc(raw.slice(i, end))}</span>`;
+      i = end;
+      continue;
+    }
+    if (raw[i] === "'") {
+      let j = i + 1;
+      while (j < n) {
+        if (raw[j] === "'" && raw[j + 1] === "'") { j += 2; continue; }
+        if (raw[j] === "'") { j++; break; }
+        j++;
+      }
+      out += `<span class="tok-str">${esc(raw.slice(i, j))}</span>`;
+      i = j;
+      continue;
+    }
+    if (/[a-zA-Z_]/.test(raw[i])) {
+      let j = i;
+      while (j < n && /[a-zA-Z0-9_]/.test(raw[j])) j++;
+      const word = raw.slice(i, j);
+      const upper = word.toUpperCase();
+      if (SQL_KEYWORDS.has(upper)) {
+        out += `<span class="tok-kw">${esc(word)}</span>`;
+      } else if (SQL_FUNCTIONS.has(upper)) {
+        out += `<span class="tok-fn">${esc(word)}</span>`;
+      } else {
+        out += esc(word);
+      }
+      i = j;
+      continue;
+    }
+    if (/[0-9]/.test(raw[i]) && (i === 0 || !/[a-zA-Z_]/.test(raw[i - 1]))) {
+      let j = i;
+      while (j < n && /[0-9.]/.test(raw[j])) j++;
+      out += `<span class="tok-num">${esc(raw.slice(i, j))}</span>`;
+      i = j;
+      continue;
+    }
+    out += esc(raw[i]);
+    i++;
+  }
+  if (raw.endsWith('\n')) out += ' ';
+  return out;
+}
+
+function updateSyntaxHighlight() {
+  const editor = document.getElementById('sqlEditor');
+  const layer = document.getElementById('sqlHighlight');
+  layer.innerHTML = highlightSQLText(editor.value);
+  layer.scrollTop = editor.scrollTop;
+  layer.scrollLeft = editor.scrollLeft;
+}
+
+const sqlEditorEl = document.getElementById('sqlEditor');
+sqlEditorEl.addEventListener('input', updateSyntaxHighlight);
+sqlEditorEl.addEventListener('scroll', () => {
+  const layer = document.getElementById('sqlHighlight');
+  layer.scrollTop = sqlEditorEl.scrollTop;
+  layer.scrollLeft = sqlEditorEl.scrollLeft;
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = btn.getAttribute('data-tab');
+    activateTab(target);
+  });
+});
+
+function activateTab(tabName) {
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-tab') === tabName);
+  });
+  document.querySelectorAll('.view').forEach(v => {
+    v.classList.toggle('active', v.id === 'view-' + tabName);
+  });
+  if (tabName === 'schema') renderSchemaView();
+  if (tabName === 'tasks') renderTasksView();
+  if (tabName === 'data') loadSupabaseConfigToUI();
+  if (tabName === 'editor') {
+    renderPeekDrawer();
+    updateSyntaxHighlight();
+  }
+}
+
+document.getElementById('peekToggleBtn').addEventListener('click', () => {
+  peekVisible = !peekVisible;
+  document.getElementById('peekDrawer').classList.toggle('open', peekVisible);
+  document.getElementById('peekArrow').textContent = peekVisible ? '▾' : '▸';
+  document.getElementById('peekStateText').textContent = peekVisible ? 'Скрыть' : 'Открыть';
+  if (peekVisible) renderPeekDrawer();
+});
+
+async function bootstrapSQLite() {
+  updateSyntaxHighlight();
+  loadSupabaseConfigToUI();
+  try {
+    SQL = await initSqlJs({
+      locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+    });
+    const savedB64 = localStorage.getItem('be_sqlite_b64');
+    if (savedB64) {
+      const bin = Uint8Array.from(atob(savedB64), c => c.charCodeAt(0));
+      db = new SQL.Database(bin);
+    } else {
+      db = new SQL.Database();
+      db.run(BYSTROEDA_SEED);
+      persistDB();
+    }
+    document.getElementById('engineBadge').textContent = 'SQLite 3';
+    renderPeekDrawer();
+    renderSchemaView();
+    renderTasksView();
+    syncProgressWithSupabase(false);
+  } catch (e) {
+    document.getElementById('engineBadge').textContent = 'Ошибка БД';
+    document.getElementById('engineBadge').style.color = 'var(--red)';
+    setStatus('Не удалось загрузить движок SQLite: ' + e.message, false, 0);
+  }
+}
+
+function persistDB() {
+  if (!db) return;
+  try {
+    const data = db.export();
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < data.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, data.subarray(i, i + chunk));
+    }
+    localStorage.setItem('be_sqlite_b64', btoa(binary));
+  } catch (e) {}
+}
+
+function resetToDefaultDB() {
+  if (!SQL) return;
+  if (!confirm('Сбросить базу данных к исходным таблицам БыстроЕды?')) return;
+  db = new SQL.Database();
+  db.run(BYSTROEDA_SEED);
+  persistDB();
+  currentPeekTable = 'orders';
+  renderPeekDrawer();
+  renderSchemaView();
+  setStatus('База БыстроЕды восстановлена', true, 0);
+}
+
+function getTableNames() {
+  if (!db) return [];
+  const res = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid;");
+  if (!res.length) return [];
+  return res[0].values.map(v => v[0]);
+}
+
+function renderPeekDrawer() {
+  const names = getTableNames();
+  const chipsEl = document.getElementById('peekChips');
+  const labelEl = document.getElementById('peekLabelName');
+  const statsEl = document.getElementById('peekStats');
+  const wrapEl = document.getElementById('peekTableWrap');
+
+  if (!names.length) {
+    labelEl.textContent = '';
+    chipsEl.innerHTML = '';
+    wrapEl.innerHTML = '<div style="padding:10px; font-size:12px; color:var(--text-dim);">Нет таблиц</div>';
+    return;
+  }
+  if (!names.includes(currentPeekTable)) currentPeekTable = names[0];
+  labelEl.textContent = `(${currentPeekTable})`;
+
+  chipsEl.innerHTML = names.map(n =>
+    `<button class="chip ${n === currentPeekTable ? 'active' : ''}" onclick="selectPeek('${n}')">${esc(n)}</button>`
+  ).join('');
+
+  try {
+    const res = db.exec(`SELECT * FROM "${currentPeekTable}" LIMIT 30;`);
+    const cntRes = db.exec(`SELECT COUNT(*) FROM "${currentPeekTable}";`);
+    const totalRows = cntRes[0].values[0][0];
+    statsEl.textContent = `Таблица: ${currentPeekTable} · строк: ${totalRows}`;
+
+    if (!res.length) {
+      const info = db.exec(`PRAGMA table_info("${currentPeekTable}");`);
+      const cols = info.length ? info[0].values.map(r => r[1]).join(', ') : '';
+      wrapEl.innerHTML = `<div style="padding:10px; font-size:12px; color:var(--text-dim);">Пустая таблица (${esc(cols)})</div>`;
+      return;
+    }
+    wrapEl.innerHTML = buildHtmlTable(res[0].columns, res[0].values);
+  } catch (e) {
+    wrapEl.innerHTML = `<div style="padding:10px; color:var(--red); font-size:12px;">${esc(e.message)}</div>`;
+  }
+}
+
+function selectPeek(name) {
+  currentPeekTable = name;
+  renderPeekDrawer();
+}
+
+function insertCurrentPeekName() {
+  if (currentPeekTable) ins(currentPeekTable + ' ');
+}
+
+function ins(txt) {
+  const el = document.getElementById('sqlEditor');
+  const s = el.selectionStart, e = el.selectionEnd;
+  el.value = el.value.slice(0, s) + txt + el.value.slice(e);
+  el.selectionStart = el.selectionEnd = s + txt.length;
+  updateSyntaxHighlight();
+  el.focus();
+}
+
+function clearEditorSQL() {
+  const el = document.getElementById('sqlEditor');
+  el.value = '';
+  updateSyntaxHighlight();
+  el.focus();
+}
+
+function formatEditorSQL() {
+  const el = document.getElementById('sqlEditor');
+  if (!el.value.trim()) return;
+  let s = el.value.replace(/\s+/g, ' ').trim();
+  const kws = ['SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'LEFT JOIN', 'INNER JOIN', 'JOIN', 'ON', 'AND', 'OR', 'IN', 'BETWEEN', 'LIKE', 'IS NULL', 'IS NOT NULL', 'AS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'WITH', 'UNION ALL', 'UNION'];
+  kws.forEach(kw => {
+    const re = new RegExp('\\b' + kw.replace(' ', '\\s+') + '\\b', 'gi');
+    s = s.replace(re, kw);
+  });
+  ['FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'LEFT JOIN', 'INNER JOIN', 'JOIN', 'UNION ALL', 'UNION'].forEach(cl => {
+    const re = new RegExp('\\s+(' + cl.replace(' ', '\\s+') + ')\\b', 'g');
+    s = s.replace(re, '\n$1');
+  });
+  s = s.replace(/\s+(AND|OR)\b/g, '\n  $1');
+  el.value = s;
+  updateSyntaxHighlight();
+}
+
+function setStatus(text, isOk, ms) {
+  const bar = document.getElementById('statusBar');
+  bar.className = 'status ' + (isOk ? 'ok' : 'err');
+  document.getElementById('statusMsg').textContent = text;
+  document.getElementById('statusTime').textContent = ms + ' мс';
+}
+
+function executeEditorSQL() {
+  if (!db) return;
+  const query = document.getElementById('sqlEditor').value.trim();
+  if (!query) return;
+  const t0 = performance.now();
+  try {
+    const results = db.exec(query);
+    const ms = Math.round(performance.now() - t0);
+    persistDB();
+    renderPeekDrawer();
+    if (!results.length) {
+      const changed = db.getRowsModified();
+      setStatus(`Выполнено успешно (изменено строк: ${changed})`, true, ms);
+      document.getElementById('resultBox').innerHTML =
+        `<div style="padding:16px; color:var(--green); font-size:13px;">Команда выполнена. Изменено строк: ${changed}.</div>`;
+    } else {
+      const last = results[results.length - 1];
+      setStatus(`Найдено строк: ${last.values.length}`, true, ms);
+      document.getElementById('resultBox').innerHTML = buildHtmlTable(last.columns, last.values);
+    }
+  } catch (err) {
+    const ms = Math.round(performance.now() - t0);
+    setStatus('Ошибка SQL: ' + err.message, false, ms);
+    document.getElementById('resultBox').innerHTML =
+      `<div style="padding:14px; color:var(--red); font-family:var(--mono); font-size:12.5px;">${esc(err.message)}</div>`;
+  }
+}
+
+function buildHtmlTable(cols, rows) {
+  if (!rows.length) {
+    return '<div style="padding:14px; color:var(--text-dim); font-size:12.5px;">Запрос вернул 0 строк.</div>';
+  }
+  let h = '<table><thead><tr>';
+  cols.forEach(c => h += `<th>${esc(c)}</th>`);
+  h += '</tr></thead><tbody>';
+  rows.forEach(r => {
+    h += '<tr>';
+    r.forEach(val => {
+      if (val === null || val === undefined) h += '<td class="null-cell">NULL</td>';
+      else h += `<td>${esc(String(val))}</td>`;
+    });
+    h += '</tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+// --- MS ACCESS STYLE ER DIAGRAM RENDERER ---
+function renderSchemaView() {
+  if (!db) return;
+  const names = getTableNames();
+  const board = document.getElementById('erBoard');
+  const relations = [];
+
+  const gridSlots = {
+    'users': 'grid-column: 1; grid-row: 1;',
+    'products': 'grid-column: 1; grid-row: 2;',
+    'orders': 'grid-column: 2; grid-row: 1 / span 2; align-self: center;',
+    'payments': 'grid-column: 3; grid-row: 1;',
+    'order_items': 'grid-column: 3; grid-row: 2;'
+  };
+
+  let boxesHtml = '';
+  names.forEach(name => {
+    const info = db.exec(`PRAGMA table_info("${name}");`);
+    const fkInfo = db.exec(`PRAGMA foreign_key_list("${name}");`);
+    const fkCols = new Set();
+    if (fkInfo.length) {
+      fkInfo[0].values.forEach(row => {
+        fkCols.add(row[3]);
+        relations.push({
+          fromTable: name,
+          fromCol: row[3],
+          toTable: row[2],
+          toCol: row[4] || 'id'
+        });
+      });
+    }
+
+    const isSelected = selectedErTable === name;
+    const slotStyle = gridSlots[name] || '';
+
+    const rowsHtml = info.length ? info[0].values.map(col => {
+      const colName = col[1];
+      const colType = (col[2] || 'ANY').replace(/\(.*\)/, '');
+      const isPk = col[5] > 0;
+      const isFk = fkCols.has(colName);
+      return `
+        <div class="er-field-row" data-er-row="${esc(name)}.${esc(colName)}">
+          <div class="er-field-left">
+            ${isPk ? '<span class="key-badge key-pk">PK</span>' : ''}
+            ${isFk ? '<span class="key-badge key-fk">FK</span>' : ''}
+            <span>${esc(colName)}</span>
+          </div>
+          <span class="er-field-type">${esc(colType)}</span>
+        </div>
+      `;
+    }).join('') : '';
+
+    boxesHtml += `
+      <div class="er-box ${isSelected ? 'selected' : ''}" id="er-box-${esc(name)}" style="${slotStyle}">
+        <div class="er-box-header" onclick="toggleSelectErTable('${esc(name)}')">
+          <span class="er-box-title">${esc(name)}</span>
+          <div class="er-box-actions" onclick="event.stopPropagation()">
+            <button class="er-mini-btn" title="Открыть данные" onclick="openTableInEditor('${esc(name)}')">Данные</button>
+            <button class="er-mini-del" title="Удалить таблицу" onclick="dropTable('${esc(name)}')">✕</button>
+          </div>
+        </div>
+        <div>${rowsHtml}</div>
+      </div>
+    `;
+  });
+
+  board.innerHTML = `<svg id="erSvgOverlay"></svg>` + boxesHtml;
+  requestAnimationFrame(() => drawErLines(relations));
+}
+
+function toggleSelectErTable(name) {
+  selectedErTable = (selectedErTable === name) ? null : name;
+  renderSchemaView();
+}
+
+function drawErLines(relations) {
+  const board = document.getElementById('erBoard');
+  const svg = document.getElementById('erSvgOverlay');
+  if (!board || !svg) return;
+
+  const boardRect = board.getBoundingClientRect();
+  svg.setAttribute('width', board.scrollWidth);
+  svg.setAttribute('height', board.scrollHeight);
+
+  document.querySelectorAll('.er-field-row').forEach(el => el.classList.remove('hl-row'));
+
+  let svgContent = '';
+  relations.forEach((rel, idx) => {
+    const fromEl = board.querySelector(`[data-er-row="${rel.fromTable}.${rel.fromCol}"]`);
+    const toEl = board.querySelector(`[data-er-row="${rel.toTable}.${rel.toCol}"]`);
+    if (!fromEl || !toEl) return;
+
+    const isHighlighted = selectedErTable &&
+      (selectedErTable === rel.fromTable || selectedErTable === rel.toTable);
+
+    if (isHighlighted) {
+      fromEl.classList.add('hl-row');
+      toEl.classList.add('hl-row');
+    }
+
+    const rFrom = fromEl.getBoundingClientRect();
+    const rTo = toEl.getBoundingClientRect();
+
+    let x1, y1, x2, y2, dir1, dir2;
+    y1 = rFrom.top - boardRect.top + rFrom.height / 2;
+    y2 = rTo.top - boardRect.top + rTo.height / 2;
+
+    if (rFrom.left > rTo.right) {
+      x1 = rFrom.left - boardRect.left;
+      dir1 = -1;
+      x2 = rTo.right - boardRect.left;
+      dir2 = 1;
+    } else if (rFrom.right < rTo.left) {
+      x1 = rFrom.right - boardRect.left;
+      dir1 = 1;
+      x2 = rTo.left - boardRect.left;
+      dir2 = -1;
+    } else {
+      x1 = rFrom.right - boardRect.left;
+      dir1 = 1;
+      x2 = rTo.right - boardRect.left;
+      dir2 = 1;
+    }
+
+    const channelOffset = ((idx % 3) - 1) * 8;
+    const midX = (x1 + x2) / 2 + channelOffset;
+
+    const pathD = (dir1 !== dir2)
+      ? `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`
+      : `M ${x1} ${y1} L ${x1 + 22} ${y1} L ${x1 + 22} ${y2} L ${x2} ${y2}`;
+
+    const strokeColor = isHighlighted ? '#d9be75' : '#8f72b5';
+    const strokeWidth = isHighlighted ? '2.2' : '1.5';
+    const labelColor = isHighlighted ? '#d9be75' : '#b392d6';
+
+    svgContent += `<path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="round" />`;
+    svgContent += `<circle cx="${x1}" cy="${y1}" r="2.8" fill="${strokeColor}" />`;
+    svgContent += `<circle cx="${x2}" cy="${y2}" r="2.8" fill="${strokeColor}" />`;
+
+    const fkLabelX = x1 + dir1 * 10;
+    const pkLabelX = x2 + dir2 * 9;
+    svgContent += `<text x="${fkLabelX}" y="${y1 - 5}" fill="${labelColor}" font-family="monospace" font-size="12" font-weight="bold" text-anchor="middle">∞</text>`;
+    svgContent += `<text x="${pkLabelX}" y="${y2 - 5}" fill="${labelColor}" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">1</text>`;
+  });
+
+  svg.innerHTML = svgContent;
+}
+
+window.addEventListener('resize', () => {
+  if (document.getElementById('view-schema').classList.contains('active')) {
+    renderSchemaView();
+  }
+});
+
+function openTableInEditor(name) {
+  currentPeekTable = name;
+  peekVisible = true;
+  document.getElementById('peekDrawer').classList.add('open');
+  document.getElementById('peekArrow').textContent = '▾';
+  document.getElementById('peekStateText').textContent = 'Скрыть';
+  activateTab('editor');
+}
+
+function dropTable(name) {
+  if (!confirm(`Удалить таблицу "${name}"?`)) return;
+  db.run(`DROP TABLE "${name}";`);
+  persistDB();
+  renderSchemaView();
+}
+
+function createTableFromUI() {
+  const name = document.getElementById('newTblName').value.trim();
+  const cols = document.getElementById('newTblCols').value.trim();
+  if (!name || !cols) return alert('Заполните имя таблицы и столбцы');
+  try {
+    db.run(`CREATE TABLE "${name}" (${cols});`);
+    persistDB();
+    document.getElementById('newTblName').value = '';
+    document.getElementById('newTblCols').value = '';
+    renderSchemaView();
+    alert(`Таблица "${name}" создана!`);
+  } catch (e) {
+    alert('Ошибка: ' + e.message);
+  }
+}
+
+// --- TASKS & BRIEFS RENDERER ---
+function setWeekFilter(wk) {
+  activeWeekFilter = wk;
+  renderTasksView();
+}
+
+function toggleBriefCard(topicId) {
+  if (collapsedBriefs.has(topicId)) collapsedBriefs.delete(topicId);
+  else collapsedBriefs.add(topicId);
+  renderTasksView();
+}
+
+function renderTasksView() {
+  const weeks = [
+    { key: 'all', label: 'Все темы' },
+    { key: 'w2', label: 'Неделя 2' },
+    { key: 'w3', label: 'Неделя 3' },
+    { key: 'w4', label: 'Неделя 4' },
+    { key: 'w5', label: 'Неделя 5' }
+  ];
+
+  const chipsContainer = document.getElementById('weekFilterChips');
+  chipsContainer.innerHTML = weeks.map(w =>
+    `<button class="chip ${activeWeekFilter === w.key ? 'active' : ''}" onclick="setWeekFilter('${w.key}')">${esc(w.label)}</button>`
+  ).join('');
+
+  let totalCount = 0;
+  let solvedCount = 0;
+  TOPIC_MODULES.forEach(m => {
+    m.tasks.forEach(t => {
+      totalCount++;
+      if (solvedSet.has(t.id)) solvedCount++;
+    });
+  });
+  document.getElementById('progressCounter').textContent = `Решено: ${solvedCount}/${totalCount}`;
+
+  const filteredModules = activeWeekFilter === 'all'
+    ? TOPIC_MODULES
+    : TOPIC_MODULES.filter(m => m.weekKey === activeWeekFilter);
+
+  const list = document.getElementById('taskListContainer');
+  list.innerHTML = filteredModules.map(mod => {
+    const isCollapsed = collapsedBriefs.has(mod.topicId);
+    const modDoneCount = mod.tasks.filter(t => solvedSet.has(t.id)).length;
+
+    const tasksHtml = mod.tasks.map((t, idx) => {
+      const done = solvedSet.has(t.id);
+      return `
+        <div class="task-card ${done ? 'done' : ''}">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <span style="font-size:11px; color:var(--text-dim); font-family:var(--mono);">Задача #${idx + 1}</span>
+            <span class="task-pill ${done ? 'done' : ''}">${done ? '✓ Решено' : 'Практика'}</span>
+          </div>
+          <strong style="font-size:13.5px; color:var(--yellow);">${esc(t.title)}</strong>
+          <p style="font-size:12.5px; color:var(--text-main); line-height:1.4;">${esc(t.desc)}</p>
+          <button class="btn btn-primary btn-sm" onclick="launchTask('${mod.topicId}', '${t.id}')">Решить в редакторе</button>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="topic-section">
+        <div class="brief-card">
+          <div class="brief-head" onclick="toggleBriefCard('${mod.topicId}')">
+            <div>
+              <div style="font-size:10.5px; color:var(--purple); font-weight:600; text-transform:uppercase; letter-spacing:0.4px;">${esc(mod.weekLabel)} · Брифинг (${modDoneCount}/${mod.tasks.length})</div>
+              <div class="brief-title">${esc(mod.topicTitle)}</div>
+            </div>
+            <span style="font-size:11.5px; color:var(--yellow); font-family:var(--mono);">${isCollapsed ? '▸ Теория' : '▾ Свернуть'}</span>
+          </div>
+          <div class="brief-body ${isCollapsed ? 'collapsed' : ''}">
+            <p>${esc(mod.briefSummary)}</p>
+            <div class="brief-code">${esc(mod.briefSyntax)}</div>
+            <div class="brief-trap">${esc(mod.briefTrap)}</div>
+          </div>
+        </div>
+        ${tasksHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+function launchTask(topicId, taskId) {
+  const mod = TOPIC_MODULES.find(m => m.topicId === topicId);
+  if (!mod) return;
+  const t = mod.tasks.find(x => x.id === taskId);
+  if (!t) return;
+
+  currentModule = mod;
+  currentTask = t;
+  bannerBriefVisible = false;
+
+  document.getElementById('taskBannerTitle').textContent = `${mod.weekLabel}: ${t.title}`;
+  document.getElementById('taskBannerDesc').textContent = t.desc;
+  document.getElementById('taskBannerBriefText').textContent = `${mod.briefSummary} (${mod.briefTrap})`;
+  document.getElementById('taskBannerBriefCode').textContent = mod.briefSyntax;
+  document.getElementById('taskBannerBrief').classList.remove('show');
+  document.getElementById('toggleBriefBtn').style.display = 'inline-flex';
+  document.getElementById('toggleBriefBtn').textContent = 'Шпаргалка';
+
+  document.getElementById('taskBanner').classList.add('show');
+  activateTab('editor');
+}
+
+function toggleBannerBrief() {
+  if (!currentModule) return;
+  bannerBriefVisible = !bannerBriefVisible;
+  document.getElementById('taskBannerBrief').classList.toggle('show', bannerBriefVisible);
+  document.getElementById('toggleBriefBtn').textContent = bannerBriefVisible ? 'Скрыть шпаргалку' : 'Шпаргалка';
+}
+
+function startCustomVerification() {
+  const ref = document.getElementById('customRefInput').value.trim();
+  if (!ref) return alert('Введите эталонный SELECT-запрос');
+  currentModule = null;
+  currentTask = {
+    id: 'custom',
+    title: 'Пользовательская проверка',
+    desc: 'Результат вашего запроса сравнивается с заданным эталоном.',
+    hint: 'Проверьте имена столбцов, условия фильтрации и сортировку.',
+    solution: ref
+  };
+  document.getElementById('taskBannerTitle').textContent = currentTask.title;
+  document.getElementById('taskBannerDesc').textContent = currentTask.desc;
+  document.getElementById('taskBannerBrief').classList.remove('show');
+  document.getElementById('toggleBriefBtn').style.display = 'none';
+  document.getElementById('taskBanner').classList.add('show');
+  activateTab('editor');
+}
+
+function closeTaskBanner() {
+  currentTask = null;
+  currentModule = null;
+  document.getElementById('taskBanner').classList.remove('show');
+}
+
+function showTaskHint() {
+  if (currentTask && currentTask.hint) {
+    alert('Подсказка: ' + currentTask.hint);
+  }
+}
+
+function verifyCurrentTask() {
+  if (!currentTask || !db) return;
+  const userSql = document.getElementById('sqlEditor').value.trim();
+  try {
+    const uRes = db.exec(userSql);
+    const rRes = db.exec(currentTask.solution);
+    if (!uRes.length) {
+      setStatus('Ваш запрос не вернул таблицу с данными', false, 0);
+      return;
+    }
+    const uLast = uRes[uRes.length - 1];
+    const rLast = rRes[rRes.length - 1];
+    document.getElementById('resultBox').innerHTML = buildHtmlTable(uLast.columns, uLast.values);
+
+    if (uLast.values.length !== rLast.values.length) {
+      setStatus(`Неверно: ожидалось строк ${rLast.values.length}, получено ${uLast.values.length}`, false, 0);
+      return;
+    }
+    if (uLast.columns.length !== rLast.columns.length) {
+      setStatus(`Неверно: ожидалось столбцов ${rLast.columns.length}, получено ${uLast.columns.length}`, false, 0);
+      return;
+    }
+    if (JSON.stringify(uLast.values) === JSON.stringify(rLast.values)) {
+      setStatus('Верно! Результат полностью совпадает с эталоном.', true, 0);
+      if (currentTask.id !== 'custom') {
+        solvedSet.add(currentTask.id);
+        localStorage.setItem('be_solved_tasks_v2', JSON.stringify([...solvedSet]));
+        syncProgressWithSupabase(false);
+      }
+    } else {
+      setStatus('Данные не совпадают с эталоном. Проверьте фильтры, округление или сортировку.', false, 0);
+    }
+  } catch (e) {
+    setStatus('Ошибка в запросе: ' + e.message, false, 0);
+  }
+}
+
+function downloadSQLiteFile() {
+  if (!db) return;
+  const data = db.export();
+  const blob = new Blob([data], { type: 'application/x-sqlite3' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'bystroeda.db';
+  a.click();
+}
+
+function uploadSQLiteFile(event) {
+  const file = event.target.files[0];
+  if (!file || !SQL) return;
+  const reader = new FileReader();
+  reader.onload = function() {
+    try {
+      const u8 = new Uint8Array(reader.result);
+      db = new SQL.Database(u8);
+      persistDB();
+      renderPeekDrawer();
+      renderSchemaView();
+      alert(`База "${file.name}" успешно загружена!`);
+      activateTab('schema');
+    } catch (e) {
+      alert('Ошибка чтения файла БД: ' + e.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function importCsvTable() {
+  const tbl = document.getElementById('csvNameInput').value.trim().toLowerCase();
+  const raw = document.getElementById('csvDataInput').value.trim();
+  if (!tbl || !raw) return alert('Укажите имя таблицы и CSV-текст');
+  const lines = raw.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return alert('Нужна строка заголовков и минимум 1 строка данных');
+
+  const sep = lines[0].includes(';') ? ';' : ',';
+  const headers = lines[0].split(sep).map(h => h.trim().replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase());
+  const sample = lines[1].split(sep).map(v => v.trim());
+  const colsDef = headers.map((h, i) => `${h} ${sample[i] !== '' && !isNaN(Number(sample[i])) ? 'REAL' : 'TEXT'}`).join(', ');
+
+  try {
+    db.run(`DROP TABLE IF EXISTS "${tbl}";`);
+    db.run(`CREATE TABLE "${tbl}" (${colsDef});`);
+    for (let i = 1; i < lines.length; i++) {
+      const vals = lines[i].split(sep).map(v => {
+        const t = v.trim();
+        if (t === '') return 'NULL';
+        if (!isNaN(Number(t))) return t;
+        return `'${t.replace(/'/g, "''")}'`;
+      });
+      db.run(`INSERT INTO "${tbl}" VALUES (${vals.join(', ')});`);
+    }
+    persistDB();
+    alert(`Импортировано строк: ${lines.length - 1} в таблицу "${tbl}"`);
+    activateTab('schema');
+  } catch (e) {
+    alert('Ошибка импорта CSV: ' + e.message);
+  }
+}
+
+function executeBatchScript() {
+  const sql = document.getElementById('batchScriptInput').value.trim();
+  if (!sql) return;
+  try {
+    db.run(sql);
+    persistDB();
+    alert('Пакетный скрипт выполнен!');
+    activateTab('schema');
+  } catch (e) {
+    alert('Ошибка скрипта: ' + e.message);
+  }
+}
+
+function generateSqlExport() {
+  if (!db) return;
+  const names = getTableNames();
+  const out = [];
+  names.forEach(name => {
+    const schemaRow = db.exec(`SELECT sql FROM sqlite_master WHERE type='table' AND name='${name}';`);
+    if (schemaRow.length) out.push(schemaRow[0].values[0][0] + ';');
+    const dataRes = db.exec(`SELECT * FROM "${name}";`);
+    if (dataRes.length) {
+      dataRes[0].values.forEach(row => {
+        const vals = row.map(v => v === null ? 'NULL' : (typeof v === 'number' ? v : `'${String(v).replace(/'/g, "''")}'`));
+        out.push(`INSERT INTO ${name} VALUES (${vals.join(', ')});`);
+      });
+    }
+    out.push('');
+  });
+  const area = document.getElementById('sqlExportArea');
+  area.value = out.join('\n');
+  area.style.display = 'block';
+}
+
+function esc(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+bootstrapSQLite();
