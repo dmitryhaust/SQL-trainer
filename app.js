@@ -946,4 +946,36 @@ function esc(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function getNextTaskInfo() {
+  if (!currentModule || !currentTask) return null;
+  const modIdx = TOPIC_MODULES.findIndex(m => m.topicId === currentModule.topicId);
+  if (modIdx === -1) return null;
+  
+  const taskIdx = currentModule.tasks.findIndex(t => t.id === currentTask.id);
+  if (taskIdx !== -1 && taskIdx + 1 < currentModule.tasks.length) {
+    return { topicId: currentModule.topicId, taskId: currentModule.tasks[taskIdx + 1].id };
+  }
+  
+  if (modIdx + 1 < TOPIC_MODULES.length && TOPIC_MODULES[modIdx + 1].tasks.length > 0) {
+    const nextMod = TOPIC_MODULES[modIdx + 1];
+    return { topicId: nextMod.topicId, taskId: nextMod.tasks[0].id };
+  }
+  
+  return null;
+}
+
+function goToNextTask() {
+  const next = getNextTaskInfo();
+  if (!next) {
+    setStatus('Поздравляю! Все задачи в тренажере пройдены.', true, 0);
+    document.getElementById('nextTaskBtn').style.display = 'none';
+    return;
+  }
+  clearEditorSQL();
+  document.getElementById('resultBox').innerHTML =
+    '<div style="padding:20px; text-align:center; color:var(--text-dim); font-size:13px;">Нажмите «Выполнить», чтобы увидеть результат запроса</div>';
+  setStatus('Новая задача загружена', true, 0);
+  launchTask(next.topicId, next.taskId);
+}
+
 bootstrapSQLite();
