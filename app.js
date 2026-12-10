@@ -399,7 +399,7 @@ function initErCanvasInteractions() {
   let origBoxLeft = 0, origBoxTop = 0;
   let hasMoved = false;
 
-  // Зум колёсиком мыши
+  // Зум колесиком мыши
   vp.addEventListener('wheel', (e) => {
     e.preventDefault();
     const step = e.deltaY < 0 ? 0.08 : -0.08;
@@ -787,6 +787,7 @@ function startCustomVerification() {
   document.getElementById('taskBannerDesc').textContent = currentTask.desc;
   document.getElementById('taskBannerBrief').classList.remove('show');
   document.getElementById('toggleBriefBtn').style.display = 'none';
+  document.getElementById('nextTaskBtn').style.display = 'none';
   document.getElementById('taskBanner').classList.add('show');
   activateTab('editor');
 }
