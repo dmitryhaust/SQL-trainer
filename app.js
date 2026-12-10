@@ -759,6 +759,7 @@ function launchTask(topicId, taskId) {
   document.getElementById('taskBannerBrief').classList.remove('show');
   document.getElementById('toggleBriefBtn').style.display = 'inline-flex';
   document.getElementById('toggleBriefBtn').textContent = 'Шпаргалка';
+  document.getElementById('nextTaskBtn').style.display = 'none';
 
   document.getElementById('taskBanner').classList.add('show');
   activateTab('editor');
@@ -794,6 +795,7 @@ function closeTaskBanner() {
   currentTask = null;
   currentModule = null;
   document.getElementById('taskBanner').classList.remove('show');
+  document.getElementById('nextTaskBtn').style.display = 'none';
 }
 
 function showTaskHint() {
@@ -830,6 +832,11 @@ function verifyCurrentTask() {
         solvedSet.add(currentTask.id);
         localStorage.setItem('be_solved_tasks_v2', JSON.stringify([...solvedSet]));
         syncProgressWithSupabase(false);
+
+        const nextBtn = document.getElementById('nextTaskBtn');
+        if (nextBtn && getNextTaskInfo()) {
+          nextBtn.style.display = 'inline-flex';
+        }
       }
     } else {
       setStatus('Данные не совпадают с эталоном. Проверьте фильтры, округление или сортировку.', false, 0);
