@@ -94,6 +94,7 @@ HAVING SUM(total_amount) > 2000;</textarea>
       </div>
       <div class="editor-bar">
         <button class="btn btn-primary" style="flex:1;" onclick="executeEditorSQL()">▶ Выполнить</button>
+        <button id="nextTaskBtn" class="btn btn-primary" style="display:none; background:var(--green); color:#16171a; border-color:var(--green);" onclick="goToNextTask()">Дальше ➔</button>
         <button class="btn btn-purple" onclick="formatEditorSQL()">✨ Формат</button>
         <button class="btn" onclick="clearEditorSQL()">Очистить</button>
       </div>
