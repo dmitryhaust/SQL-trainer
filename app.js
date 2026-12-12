@@ -251,27 +251,114 @@ function clearEditorSQL() {
 
 function formatEditorSQL() {
   const el = document.getElementById('sqlEditor');
-  if (!el.value.trim()) return;
-  let s = el.value.replace(/\s+/g, ' ').trim();
-  const kws = [
-    'SELECT', 'DISTINCT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY',
-    'ASC', 'DESC', 'LIMIT', 'OFFSET', 'LEFT JOIN', 'INNER JOIN', 'RIGHT JOIN',
-    'JOIN', 'ON', 'AND', 'OR', 'NOT', 'IN', 'BETWEEN', 'LIKE', 'IS NULL',
-    'IS NOT NULL', 'AS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'WITH',
-    'UNION ALL', 'UNION', 'OVER', 'PARTITION BY',
-    'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ROUND', 'COALESCE', 'NULLIF', 'ROW_NUMBER'
+  if (!el || !el.value.trim()) return;
+
+  // 1. Прячем строковые литералы ('...') и комментарии (-- ...), чтобы форматтер их не исказил
+  const tokens = [];
+  let s = el.value.replace(/(--[^\n]*|'[^']*')/g, (m) => {
+    const id = `__TOK_${tokens.length}__`;
+    tokens.push(m);
+    return id;
+  });
+
+  // Схлопываем лишние пробелы и переносы
+  s = s.replace(/\s+/g, ' ').trim();
+
+  // 2. Полный словарь ключевых слов, типов и функций (SQLite + PostgreSQL)
+  const keywords = [
+    'UNION ALL', 'UNION', 'INTERSECT', 'EXCEPT',
+    'WITH', 'RECURSIVE',
+    'SELECT', 'DISTINCT', 'FROM',
+    'LEFT OUTER JOIN', 'RIGHT OUTER JOIN', 'FULL OUTER JOIN',
+    'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'FULL JOIN', 'CROSS JOIN', 'JOIN', 'ON', 'USING',
+    'WHERE', 'GROUP BY', 'HAVING', 'WINDOW', 'QUALIFY',
+    'ORDER BY', 'ASC', 'DESC', 'NULLS FIRST', 'NULLS LAST',
+    'LIMIT', 'OFFSET', 'FETCH FIRST', 'ROWS ONLY',
+    'AND', 'OR', 'NOT', 'IN', 'EXISTS', 'BETWEEN', 'LIKE', 'ILIKE', 'SIMILAR TO',
+    'IS NOT NULL', 'IS NULL', 'IS TRUE', 'IS FALSE', 'IS DISTINCT FROM',
+    'AS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END',
+    'OVER', 'PARTITION BY', 'ROWS BETWEEN', 'RANGE BETWEEN', 'UNBOUNDED PRECEDING', 'CURRENT ROW',
+    'CAST', 'FILTER', 'WITHIN GROUP',
+    // Агрегатные, оконные и скалярные функции
+    'COUNT', 'SUM', 'AVG', 'MIN', 'MAX',
+    'ROUND', 'ABS', 'CEIL', 'FLOOR', 'MOD', 'POWER',
+    'COALESCE', 'NULLIF', 'IFNULL', 'IIF',
+    'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE',
+    'LOWER', 'UPPER', 'TRIM', 'LTRIM', 'RTRIM', 'LENGTH', 'SUBSTR', 'SUBSTRING', 'REPLACE', 'CONCAT',
+    'DATE', 'TIME', 'DATETIME', 'STRFTIME', 'EXTRACT', 'DATE_TRUNC', 'NOW', 'CURRENT_DATE', 'CURRENT_TIMESTAMP',
+    // Типы данных для CAST
+    'INTEGER', 'INT', 'BIGINT', 'NUMERIC', 'DECIMAL', 'REAL', 'FLOAT', 'TEXT', 'VARCHAR', 'BOOLEAN', 'DATE', 'TIMESTAMP', 'JSONB'
   ];
-  kws.forEach(kw => {
+
+  // Сортируем от длинных фраз к коротким, чтобы 'UNION ALL' сработал раньше 'UNION'
+  keywords.sort((a, b) => b.length - a.length);
+  keywords.forEach((kw) => {
     const re = new RegExp('\\b' + kw.replace(/ /g, '\\s+') + '\\b', 'gi');
     s = s.replace(re, kw);
   });
-  ['FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'LEFT JOIN', 'INNER JOIN', 'JOIN', 'UNION ALL', 'UNION'].forEach(cl => {
+
+  // 3. Аккуратные пробелы вокруг операторов сравнения и запятых
+  s = s.replace(/\s*,\s*/g, ', ');
+  s = s.replace(/\s*(=|!=|<>|<=|>=|<|>)\s*/g, ' $1 ');
+  s = s.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+
+  // 4. Разбивка по главным блокам с учетом вложенности скобок (CTE, подзапросы)
+  const majorClauses = [
+    'WITH', 'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'OFFSET',
+    'LEFT OUTER JOIN', 'RIGHT OUTER JOIN', 'FULL OUTER JOIN',
+    'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'FULL JOIN', 'CROSS JOIN', 'JOIN',
+    'UNION ALL', 'UNION'
+  ];
+
+  // Переносы перед главными клаузами верхнего уровня
+  majorClauses.forEach((cl) => {
     const re = new RegExp('\\s+(' + cl.replace(/ /g, '\\s+') + ')\\b', 'g');
     s = s.replace(re, '\n$1');
   });
+
+  // Переносы и отступы для AND / OR / ON / WHEN / ELSE / END
   s = s.replace(/\s+(AND|OR)\b/g, '\n  $1');
-  el.value = s;
-  updateSyntaxHighlight();
+  s = s.replace(/\s+(ON)\b/g, '\n    $1');
+  s = s.replace(/\s+(WHEN)\b/g, '\n    $1');
+  s = s.replace(/\s+(ELSE)\b/g, '\n    $1');
+  s = s.replace(/\s+(END)\b/g, '\n  $1');
+
+  // 5. Форматирование списка колонок после SELECT (каждая колонка с новой строки с отступом)
+  s = s.replace(/^SELECT(\s+DISTINCT)?\s+(.+?)(?=\nFROM\b|$)/gms, (match, distinctPart, cols) => {
+    const prefix = 'SELECT' + (distinctPart || '');
+    // Разбиваем по запятым только верхнего уровня (не трогая запятые внутри ROUND(x, 1) или CASE)
+    const parts = [];
+    let depth = 0, current = '';
+    for (let i = 0; i < cols.length; i++) {
+      const ch = cols[i];
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) {
+        parts.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    if (current.trim()) parts.push(current.trim());
+
+    if (parts.length <= 1 && !parts[0].includes('\n')) {
+      return `${prefix} ${parts[0]}`;
+    }
+    return `${prefix}\n  ${parts.join(',\n  ')}`;
+  });
+
+  // 6. Форматирование CTE: WITH name AS ( ... )
+  s = s.replace(/\bWITH\s+([a-zA-Z0-9_]+)\s+AS\s*\(/g, 'WITH $1 AS (\n  ');
+  s = s.replace(/\)\s*\nSELECT\b/g, '\n)\nSELECT');
+
+  // 7. Возвращаем спрятанные строки и комментарии на место
+  s = s.replace(/__TOK_(\d+)__/g, (_, idx) => tokens[Number(idx)]);
+
+  el.value = s.trim();
+  if (typeof updateSyntaxHighlight === 'function') {
+    updateSyntaxHighlight();
+  }
 }
 
 function setStatus(text, isOk, ms) {
