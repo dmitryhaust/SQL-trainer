@@ -554,7 +554,6 @@ function drawErLines(relations) {
   const svg = document.getElementById('erSvgOverlay');
   if (!board || !svg) return;
 
-  const boardRect = board.getBoundingClientRect();
   svg.setAttribute('width', board.offsetWidth);
   svg.setAttribute('height', board.offsetHeight);
 
@@ -564,7 +563,9 @@ function drawErLines(relations) {
   relations.forEach((rel, idx) => {
     const fromEl = board.querySelector(`[data-er-row="${rel.fromTable}.${rel.fromCol}"]`);
     const toEl = board.querySelector(`[data-er-row="${rel.toTable}.${rel.toCol}"]`);
-    if (!fromEl || !toEl) return;
+    const fromBox = document.getElementById(`er-box-${rel.fromTable}`);
+    const toBox = document.getElementById(`er-box-${rel.toTable}`);
+    if (!fromEl || !toEl || !fromBox || !toBox) return;
 
     const isHighlighted = selectedErTable &&
       (selectedErTable === rel.fromTable || selectedErTable === rel.toTable);
@@ -574,49 +575,69 @@ function drawErLines(relations) {
       toEl.classList.add('hl-row');
     }
 
-    const rFrom = fromEl.getBoundingClientRect();
-    const rTo = toEl.getBoundingClientRect();
+    // Логические координаты без зависимости от CSS transform: scale()
+    const fLeft = fromBox.offsetLeft;
+    const fRight = fLeft + fromBox.offsetWidth;
+    const fY = fromBox.offsetTop + fromEl.offsetTop + fromEl.offsetHeight / 2;
 
-    let x1, y1, x2, y2, dir1, dir2;
-    y1 = (rFrom.top - boardRect.top + rFrom.height / 2) / erZoom;
-    y2 = (rTo.top - boardRect.top + rTo.height / 2) / erZoom;
+    const tLeft = toBox.offsetLeft;
+    const tRight = tLeft + toBox.offsetWidth;
+    const tY = toBox.offsetTop + toEl.offsetTop + toEl.offsetHeight / 2;
 
-    if (rFrom.left > rTo.right) {
-      x1 = (rFrom.left - boardRect.left) / erZoom;
+    let x1, x2, dir1, dir2;
+    const stub = 18 + (idx % 4) * 6; // Разведение параллельных линий по каналам
+
+    if (fLeft > tRight + 24) {
+      // Целевая таблица строго слева
+      x1 = fLeft;
       dir1 = -1;
-      x2 = (rTo.right - boardRect.left) / erZoom;
+      x2 = tRight;
       dir2 = 1;
-    } else if (rFrom.right < rTo.left) {
-      x1 = (rFrom.right - boardRect.left) / erZoom;
+    } else if (fRight + 24 < tLeft) {
+      // Целевая таблица строго справа
+      x1 = fRight;
       dir1 = 1;
-      x2 = (rTo.left - boardRect.left) / erZoom;
+      x2 = tLeft;
       dir2 = -1;
     } else {
-      x1 = (rFrom.right - boardRect.left) / erZoom;
-      dir1 = 1;
-      x2 = (rTo.right - boardRect.left) / erZoom;
-      dir2 = 1;
+      // Таблицы перекрываются по горизонтали (стоят друг над другом) — выводим линии с одного борта
+      const goRight = (fRight + tRight) / 2 < board.offsetWidth / 2;
+      if (goRight) {
+        x1 = fRight;
+        dir1 = 1;
+        x2 = tRight;
+        dir2 = 1;
+      } else {
+        x1 = fLeft;
+        dir1 = -1;
+        x2 = tLeft;
+        dir2 = -1;
+      }
     }
 
-    const channelOffset = ((idx % 3) - 1) * 10;
-    const midX = (x1 + x2) / 2 + channelOffset;
-
-    const pathD = (dir1 !== dir2)
-      ? `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`
-      : `M ${x1} ${y1} L ${x1 + 24} ${y1} L ${x1 + 24} ${y2} L ${x2} ${y2}`;
+    let pathD = '';
+    if (dir1 !== dir2) {
+      const midX = (x1 + x2) / 2 + ((idx % 3) - 1) * 8;
+      pathD = `M ${x1} ${fY} L ${midX} ${fY} L ${midX} ${tY} L ${x2} ${tY}`;
+    } else {
+      const outerX = dir1 === 1
+        ? Math.max(x1, x2) + stub
+        : Math.min(x1, x2) - stub;
+      pathD = `M ${x1} ${fY} L ${outerX} ${fY} L ${outerX} ${tY} L ${x2} ${tY}`;
+    }
 
     const strokeColor = isHighlighted ? '#d9be75' : '#8f72b5';
     const strokeWidth = isHighlighted ? '2.2' : '1.6';
     const labelColor = isHighlighted ? '#d9be75' : '#b392d6';
 
     svgContent += `<path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="round" />`;
-    svgContent += `<circle cx="${x1}" cy="${y1}" r="3" fill="${strokeColor}" />`;
-    svgContent += `<circle cx="${x2}" cy="${y2}" r="3" fill="${strokeColor}" />`;
+    svgContent += `<circle cx="${x1}" cy="${fY}" r="3" fill="${strokeColor}" />`;
+    svgContent += `<circle cx="${x2}" cy="${tY}" r="3" fill="${strokeColor}" />`;
 
     const fkLabelX = x1 + dir1 * 11;
     const pkLabelX = x2 + dir2 * 10;
-    svgContent += `<text x="${fkLabelX}" y="${y1 - 5}" fill="${labelColor}" font-family="monospace" font-size="12" font-weight="bold" text-anchor="middle">∞</text>`;
-    svgContent += `<text x="${pkLabelX}" y="${y2 - 5}" fill="${labelColor}" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">1</text>`;
+    svgContent += `<text x="${fkLabelX}" y="${fY - 5}" fill="${labelColor}" font-family="monospace" font-size="12" font-weight="bold" text-anchor="middle">∞</text>`;
+    svgContent += `<text x="${pkLabelX}" y="${tY - 5}" fill="${labelColor}" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">1</text>`;
   });
 
   svg.innerHTML = svgContent;
