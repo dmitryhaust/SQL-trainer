@@ -112,6 +112,21 @@ main {
 .view { display: none; flex-direction: column; gap: 10px; flex: 1; }
 .view.active { display: flex; }
 
+/* Скрытие визуальных полос прокрутки с сохранением скролла мышью/тачпадом */
+#sqlHighlight,
+#sqlEditor,
+.table-wrap,
+.chip-row {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+#sqlHighlight::-webkit-scrollbar,
+#sqlEditor::-webkit-scrollbar,
+.table-wrap::-webkit-scrollbar,
+.chip-row::-webkit-scrollbar {
+  display: none;
+}
+
 /* Buttons & Inputs */
 .btn {
   padding: 8px 12px;
@@ -196,22 +211,6 @@ textarea { font-family: var(--mono); line-height: 1.45; }
 }
 .chip.active { background: var(--yellow-bg); color: var(--yellow); border-color: rgba(217, 190, 117, 0.45); }
 
-/* Quick SQL Keys */
-.quick-keys { display: flex; gap: 6px; overflow-x: auto; flex-shrink: 0; padding-bottom: 2px; }
-.qkey {
-  background: var(--bg-card);
-  border: 1px solid rgba(179, 146, 214, 0.25);
-  color: var(--purple);
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 6px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.qkey:active { background: var(--purple-bg); }
-
 /* Syntax Highlighting Editor (VS Code style) */
 .editor-card {
   background: var(--bg-card);
@@ -223,7 +222,9 @@ textarea { font-family: var(--mono); line-height: 1.45; }
 .code-wrapper {
   position: relative;
   width: 100%;
-  height: 135px;
+  height: 150px;
+  min-height: 90px;
+  max-height: 520px;
   background: var(--bg-input);
   overflow: hidden;
 }
@@ -267,6 +268,37 @@ textarea { font-family: var(--mono); line-height: 1.45; }
 .tok-str { color: var(--green); }
 .tok-num { color: var(--orange); }
 .tok-com { color: #636a75; font-style: italic; }
+
+/* Ручка изменения высоты редактора по нижней границе */
+.editor-resizer {
+  height: 7px;
+  background: var(--bg-input);
+  border-top: 1px solid var(--border);
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, border-color 0.15s;
+  user-select: none;
+}
+.editor-resizer::after {
+  content: "";
+  width: 34px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border);
+  transition: background 0.15s, width 0.15s;
+}
+.editor-resizer:hover,
+.editor-resizer.active {
+  background: var(--purple-bg);
+  border-top-color: var(--purple);
+}
+.editor-resizer:hover::after,
+.editor-resizer.active::after {
+  background: var(--purple);
+  width: 52px;
+}
 
 .editor-bar {
   display: flex;
