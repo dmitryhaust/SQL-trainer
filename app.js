@@ -253,13 +253,20 @@ function formatEditorSQL() {
   const el = document.getElementById('sqlEditor');
   if (!el.value.trim()) return;
   let s = el.value.replace(/\s+/g, ' ').trim();
-  const kws = ['SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'LEFT JOIN', 'INNER JOIN', 'JOIN', 'ON', 'AND', 'OR', 'IN', 'BETWEEN', 'LIKE', 'IS NULL', 'IS NOT NULL', 'AS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'WITH', 'UNION ALL', 'UNION'];
+  const kws = [
+    'SELECT', 'DISTINCT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY',
+    'ASC', 'DESC', 'LIMIT', 'OFFSET', 'LEFT JOIN', 'INNER JOIN', 'RIGHT JOIN',
+    'JOIN', 'ON', 'AND', 'OR', 'NOT', 'IN', 'BETWEEN', 'LIKE', 'IS NULL',
+    'IS NOT NULL', 'AS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'WITH',
+    'UNION ALL', 'UNION', 'OVER', 'PARTITION BY',
+    'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ROUND', 'COALESCE', 'NULLIF', 'ROW_NUMBER'
+  ];
   kws.forEach(kw => {
-    const re = new RegExp('\\b' + kw.replace(' ', '\\s+') + '\\b', 'gi');
+    const re = new RegExp('\\b' + kw.replace(/ /g, '\\s+') + '\\b', 'gi');
     s = s.replace(re, kw);
   });
   ['FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'LEFT JOIN', 'INNER JOIN', 'JOIN', 'UNION ALL', 'UNION'].forEach(cl => {
-    const re = new RegExp('\\s+(' + cl.replace(' ', '\\s+') + ')\\b', 'g');
+    const re = new RegExp('\\s+(' + cl.replace(/ /g, '\\s+') + ')\\b', 'g');
     s = s.replace(re, '\n$1');
   });
   s = s.replace(/\s+(AND|OR)\b/g, '\n  $1');
