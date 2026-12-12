@@ -26,6 +26,14 @@ const SQL_FUNCTIONS = new Set([
   'COALESCE', 'NULLIF', 'ROUND', 'LOWER', 'UPPER', 'LENGTH', 'SUBSTR', 'TRIM', 'DATE', 'DATETIME'
 ]);
 
+function esc(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function highlightSQLText(raw) {
   let out = '';
   let i = 0;
@@ -81,58 +89,72 @@ function highlightSQLText(raw) {
 function updateSyntaxHighlight() {
   const editor = document.getElementById('sqlEditor');
   const layer = document.getElementById('sqlHighlight');
+  if (!editor || !layer) return;
   layer.innerHTML = highlightSQLText(editor.value);
   layer.scrollTop = editor.scrollTop;
   layer.scrollLeft = editor.scrollLeft;
 }
 
-const sqlEditorEl = document.getElementById('sqlEditor');
-sqlEditorEl.addEventListener('input', updateSyntaxHighlight);
-sqlEditorEl.addEventListener('scroll', () => {
-  const layer = document.getElementById('sqlHighlight');
-  layer.scrollTop = sqlEditorEl.scrollTop;
-  layer.scrollLeft = sqlEditorEl.scrollLeft;
-});
+(function initEditorEvents() {
+  const sqlEditorEl = document.getElementById('sqlEditor');
+  if (sqlEditorEl) {
+    sqlEditorEl.addEventListener('input', updateSyntaxHighlight);
+    sqlEditorEl.addEventListener('scroll', () => {
+      const layer = document.getElementById('sqlHighlight');
+      if (layer) {
+        layer.scrollTop = sqlEditorEl.scrollTop;
+        layer.scrollLeft = sqlEditorEl.scrollLeft;
+      }
+    });
+  }
 
-// Изменение высоты окна редактора перетаскиванием нижней границы
-(function initEditorResizer() {
   const resizer = document.getElementById('editorResizer');
   const wrapper = document.getElementById('codeWrapper');
-  if (!resizer || !wrapper) return;
+  if (resizer && wrapper) {
+    let isResizing = false;
+    let startY = 0;
+    let startHeight = 0;
 
-  let isResizing = false;
-  let startY = 0;
-  let startHeight = 0;
+    resizer.addEventListener('pointerdown', (e) => {
+      isResizing = true;
+      startY = e.clientY;
+      startHeight = wrapper.offsetHeight;
+      resizer.classList.add('active');
+      document.body.style.cursor = 'ns-resize';
+      e.preventDefault();
+    });
 
-  resizer.addEventListener('pointerdown', (e) => {
-    isResizing = true;
-    startY = e.clientY;
-    startHeight = wrapper.offsetHeight;
-    resizer.classList.add('active');
-    document.body.style.cursor = 'ns-resize';
-    e.preventDefault();
+    window.addEventListener('pointermove', (e) => {
+      if (!isResizing) return;
+      const newHeight = Math.max(90, Math.min(520, startHeight + (e.clientY - startY)));
+      wrapper.style.height = newHeight + 'px';
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!isResizing) return;
+      isResizing = false;
+      resizer.classList.remove('active');
+      document.body.style.cursor = '';
+    });
+  }
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activateTab(btn.getAttribute('data-tab'));
+    });
   });
 
-  window.addEventListener('pointermove', (e) => {
-    if (!isResizing) return;
-    const newHeight = Math.max(90, Math.min(520, startHeight + (e.clientY - startY)));
-    wrapper.style.height = newHeight + 'px';
-  });
-
-  window.addEventListener('pointerup', () => {
-    if (!isResizing) return;
-    isResizing = false;
-    resizer.classList.remove('active');
-    document.body.style.cursor = '';
-  });
+  const peekBtn = document.getElementById('peekToggleBtn');
+  if (peekBtn) {
+    peekBtn.addEventListener('click', () => {
+      peekVisible = !peekVisible;
+      document.getElementById('peekDrawer').classList.toggle('open', peekVisible);
+      document.getElementById('peekArrow').textContent = peekVisible ? '▾' : '▸';
+      document.getElementById('peekStateText').textContent = peekVisible ? 'Скрыть' : 'Открыть';
+      if (peekVisible) renderPeekDrawer();
+    });
+  }
 })();
-
-document.querySelectorAll('.tab-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const target = btn.getAttribute('data-tab');
-    activateTab(target);
-  });
-});
 
 function activateTab(tabName) {
   document.querySelectorAll('.tab-btn').forEach(b => {
@@ -143,24 +165,16 @@ function activateTab(tabName) {
   });
   if (tabName === 'schema') renderSchemaView();
   if (tabName === 'tasks') renderTasksView();
-  if (tabName === 'data') loadSupabaseConfigToUI();
+  if (tabName === 'data' && typeof loadSupabaseConfigToUI === 'function') loadSupabaseConfigToUI();
   if (tabName === 'editor') {
     renderPeekDrawer();
     updateSyntaxHighlight();
   }
 }
 
-document.getElementById('peekToggleBtn').addEventListener('click', () => {
-  peekVisible = !peekVisible;
-  document.getElementById('peekDrawer').classList.toggle('open', peekVisible);
-  document.getElementById('peekArrow').textContent = peekVisible ? '▾' : '▸';
-  document.getElementById('peekStateText').textContent = peekVisible ? 'Скрыть' : 'Открыть';
-  if (peekVisible) renderPeekDrawer();
-});
-
 async function bootstrapSQLite() {
   updateSyntaxHighlight();
-  loadSupabaseConfigToUI();
+  if (typeof loadSupabaseConfigToUI === 'function') loadSupabaseConfigToUI();
   try {
     SQL = await initSqlJs({
       locateFile: file => `./${file}`
@@ -179,10 +193,11 @@ async function bootstrapSQLite() {
     renderPeekDrawer();
     renderSchemaView();
     renderTasksView();
-    syncProgressWithSupabase(false);
+    if (typeof syncProgressWithSupabase === 'function') syncProgressWithSupabase(false);
   } catch (e) {
-    document.getElementById('engineBadge').textContent = 'Ошибка БД';
-    document.getElementById('engineBadge').style.color = 'var(--red)';
+    const badge = document.getElementById('engineBadge');
+    badge.textContent = 'Ошибка БД';
+    badge.style.color = 'var(--red)';
     setStatus('Не удалось загрузить движок SQLite: ' + e.message, false, 0);
   }
 }
@@ -287,11 +302,10 @@ function formatEditorSQL() {
   if (!el || !el.value.trim()) return;
 
   const raw = el.value;
-
-  // 1. Токенизатор: разбивает SQL на слова, строки, комментарии, скобки и знаки без потери смысла
   const tokens = [];
   let i = 0;
   const n = raw.length;
+
   while (i < n) {
     if (/\s/.test(raw[i])) {
       while (i < n && /\s/.test(raw[i])) i++;
@@ -326,7 +340,6 @@ function formatEditorSQL() {
       i++;
       continue;
     }
-    // Составные операторы сравнения и JSONB (->>, ->, !=, <>, <=, >=)
     const twoChar = raw.slice(i, i + 2);
     const threeChar = raw.slice(i, i + 3);
     if (threeChar === '->>') {
@@ -355,7 +368,6 @@ function formatEditorSQL() {
     i++;
   }
 
-  // 2. Словарь ключевых слов и функций (приводим к UPPERCASE)
   const UPPER_SET = new Set([
     'SELECT', 'DISTINCT', 'FROM', 'WHERE', 'GROUP', 'BY', 'HAVING', 'ORDER', 'ASC', 'DESC',
     'LIMIT', 'OFFSET', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'OUTER', 'CROSS', 'ON', 'USING',
@@ -371,7 +383,6 @@ function formatEditorSQL() {
     'INTEGER', 'INT', 'BIGINT', 'NUMERIC', 'DECIMAL', 'REAL', 'FLOAT', 'TEXT', 'VARCHAR', 'BOOLEAN', 'TIMESTAMP', 'JSONB'
   ]);
 
-  // Убираем пробелы и склеиваем составные ключевые слова
   const clean = tokens.filter(t => t.type !== 'ws');
   const merged = [];
   const COMPOUNDS = [
@@ -409,7 +420,6 @@ function formatEditorSQL() {
     }
   }
 
-  // 3. Построение отформатированного текста со стеком вложенности
   let out = '';
   let indent = 0;
   let inSelectCols = false;
@@ -566,11 +576,8 @@ function formatEditorSQL() {
   }
 
   el.value = out.trim();
-  if (typeof updateSyntaxHighlight === 'function') {
-    updateSyntaxHighlight();
-  }
+  updateSyntaxHighlight();
 
-  // Авто-подстройка высоты окна под длинный запрос
   const wrapper = document.getElementById('codeWrapper');
   if (wrapper) {
     const lines = el.value.split('\n').length;
@@ -949,7 +956,8 @@ function drawErLines(relations) {
 }
 
 window.addEventListener('resize', () => {
-  if (document.getElementById('view-schema').classList.contains('active')) {
+  const schemaView = document.getElementById('view-schema');
+  if (schemaView && schemaView.classList.contains('active')) {
     renderSchemaView();
   }
 });
@@ -1073,8 +1081,6 @@ function launchTask(topicId, taskId) {
   if (!mod) return;
   const t = mod.tasks.find(x => x.id === taskId);
   if (!t) return;
-  const nextBtn = document.getElementById('nextTaskBtn');
-  if (nextBtn) nextBtn.style.display = 'none';
 
   currentModule = mod;
   currentTask = t;
@@ -1085,9 +1091,12 @@ function launchTask(topicId, taskId) {
   document.getElementById('taskBannerBriefText').textContent = `${mod.briefSummary} (${mod.briefTrap})`;
   document.getElementById('taskBannerBriefCode').textContent = mod.briefSyntax;
   document.getElementById('taskBannerBrief').classList.remove('show');
-  document.getElementById('toggleBriefBtn').style.display = 'inline-flex';
-  document.getElementById('toggleBriefBtn').textContent = 'Шпаргалка';
-  document.getElementById('nextTaskBtn').style.display = 'none';
+
+  const briefBtn = document.getElementById('toggleBriefBtn');
+  if (briefBtn) {
+    briefBtn.style.display = 'inline-flex';
+    briefBtn.textContent = 'Шпаргалка';
+  }
 
   document.getElementById('taskBanner').classList.add('show');
   activateTab('editor');
@@ -1098,12 +1107,16 @@ function toggleBannerBrief() {
   if (!currentModule) return;
   bannerBriefVisible = !bannerBriefVisible;
   document.getElementById('taskBannerBrief').classList.toggle('show', bannerBriefVisible);
-  document.getElementById('toggleBriefBtn').textContent = bannerBriefVisible ? 'Скрыть шпаргалку' : 'Шпаргалка';
+  const briefBtn = document.getElementById('toggleBriefBtn');
+  if (briefBtn) {
+    briefBtn.textContent = bannerBriefVisible ? 'Скрыть шпаргалку' : 'Шпаргалка';
+  }
 }
 
 function startCustomVerification() {
   const ref = document.getElementById('customRefInput').value.trim();
   if (!ref) return alert('Введите эталонный SELECT-запрос');
+
   currentModule = null;
   currentTask = {
     id: 'custom',
@@ -1112,11 +1125,14 @@ function startCustomVerification() {
     hint: 'Проверьте имена столбцов, условия фильтрации и сортировку.',
     solution: ref
   };
+
   document.getElementById('taskBannerTitle').textContent = currentTask.title;
   document.getElementById('taskBannerDesc').textContent = currentTask.desc;
   document.getElementById('taskBannerBrief').classList.remove('show');
-  document.getElementById('toggleBriefBtn').style.display = 'none';
-  document.getElementById('nextTaskBtn').style.display = 'none';
+
+  const briefBtn = document.getElementById('toggleBriefBtn');
+  if (briefBtn) briefBtn.style.display = 'none';
+
   document.getElementById('taskBanner').classList.add('show');
   activateTab('editor');
   document.getElementById('sqlEditor').focus();
@@ -1126,9 +1142,6 @@ function closeTaskBanner() {
   currentTask = null;
   currentModule = null;
   document.getElementById('taskBanner').classList.remove('show');
-  document.getElementById('nextTaskBtn').style.display = 'none';
-  const nextBtn = document.getElementById('nextTaskBtn');
-  if (nextBtn) nextBtn.style.display = 'none';
 }
 
 function showTaskHint() {
@@ -1137,9 +1150,24 @@ function showTaskHint() {
   }
 }
 
+function areResultRowsEqual(userRows, refRows, requireStrictOrder) {
+  if (requireStrictOrder) {
+    return JSON.stringify(userRows) === JSON.stringify(refRows);
+  }
+  const sortFn = (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b));
+  const sortedUser = [...userRows].sort(sortFn);
+  const sortedRef = [...refRows].sort(sortFn);
+  return JSON.stringify(sortedUser) === JSON.stringify(sortedRef);
+}
+
 function verifyCurrentTask() {
   if (!currentTask || !db) return;
   const userSql = document.getElementById('sqlEditor').value.trim();
+  if (!userSql) {
+    setStatus('Введите SQL-запрос перед проверкой', false, 0);
+    return;
+  }
+
   try {
     const uRes = db.exec(userSql);
     const rRes = db.exec(currentTask.solution);
@@ -1147,6 +1175,7 @@ function verifyCurrentTask() {
       setStatus('Ваш запрос не вернул таблицу с данными', false, 0);
       return;
     }
+
     const uLast = uRes[uRes.length - 1];
     const rLast = rRes[rRes.length - 1];
     document.getElementById('resultBox').innerHTML = buildHtmlTable(uLast.columns, uLast.values);
@@ -1159,17 +1188,21 @@ function verifyCurrentTask() {
       setStatus(`Неверно: ожидалось столбцов ${rLast.columns.length}, получено ${uLast.columns.length}`, false, 0);
       return;
     }
-    if (JSON.stringify(uLast.values) === JSON.stringify(rLast.values)) {
+
+    const uCols = uLast.columns.map(c => c.toLowerCase());
+    const rCols = rLast.columns.map(c => c.toLowerCase());
+    if (JSON.stringify(uCols) !== JSON.stringify(rCols)) {
+      setStatus(`Неверные названия столбцов: ожидалось (${rLast.columns.join(', ')}), получено (${uLast.columns.join(', ')})`, false, 0);
+      return;
+    }
+
+    const requireStrictOrder = /ORDER\s+BY/i.test(currentTask.solution);
+    if (areResultRowsEqual(uLast.values, rLast.values, requireStrictOrder)) {
       setStatus('Верно! Результат полностью совпадает с эталоном.', true, 0);
       if (currentTask.id !== 'custom') {
         solvedSet.add(currentTask.id);
         localStorage.setItem('be_solved_tasks_v2', JSON.stringify([...solvedSet]));
-        syncProgressWithSupabase(false);
-
-        const nextBtn = document.getElementById('nextTaskBtn');
-        if (nextBtn && getNextTaskInfo()) {
-          nextBtn.style.display = 'inline-flex';
-        }
+        if (typeof syncProgressWithSupabase === 'function') syncProgressWithSupabase(false);
       }
     } else {
       setStatus('Данные не совпадают с эталоном. Проверьте фильтры, округление или сортировку.', false, 0);
@@ -1273,42 +1306,6 @@ function generateSqlExport() {
   const area = document.getElementById('sqlExportArea');
   area.value = out.join('\n');
   area.style.display = 'block';
-}
-
-function esc(str) {
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function getNextTaskInfo() {
-  if (!currentModule || !currentTask) return null;
-  const modIdx = TOPIC_MODULES.findIndex(m => m.topicId === currentModule.topicId);
-  if (modIdx === -1) return null;
-  
-  const taskIdx = currentModule.tasks.findIndex(t => t.id === currentTask.id);
-  if (taskIdx !== -1 && taskIdx + 1 < currentModule.tasks.length) {
-    return { topicId: currentModule.topicId, taskId: currentModule.tasks[taskIdx + 1].id };
-  }
-  
-  if (modIdx + 1 < TOPIC_MODULES.length && TOPIC_MODULES[modIdx + 1].tasks.length > 0) {
-    const nextMod = TOPIC_MODULES[modIdx + 1];
-    return { topicId: nextMod.topicId, taskId: nextMod.tasks[0].id };
-  }
-  
-  return null;
-}
-
-function goToNextTask() {
-  const next = getNextTaskInfo();
-  if (!next) {
-    setStatus('Поздравляю! Все задачи в тренажере пройдены.', true, 0);
-    document.getElementById('nextTaskBtn').style.display = 'none';
-    return;
-  }
-  clearEditorSQL();
-  document.getElementById('resultBox').innerHTML =
-    '<div style="padding:20px; text-align:center; color:var(--text-dim); font-size:13px;">Нажмите «Выполнить», чтобы увидеть результат запроса</div>';
-  setStatus('Новая задача загружена', true, 0);
-  launchTask(next.topicId, next.taskId);
 }
 
 bootstrapSQLite();
