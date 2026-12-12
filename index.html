@@ -43,6 +43,12 @@
         <button id="toggleBriefBtn" class="btn btn-sm" onclick="toggleBannerBrief()">Шпаргалка</button>
         <button class="btn btn-purple btn-sm" onclick="showTaskHint()">Подсказка</button>
       </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" style="flex:1;" onclick="verifyCurrentTask()">Проверить решение</button>
+        <button id="toggleBriefBtn" class="btn btn-sm" onclick="toggleBannerBrief()">Шпаргалка</button>
+        <button class="btn btn-purple btn-sm" onclick="showTaskHint()">Подсказка</button>
+        <button id="nextTaskBtn" class="btn btn-primary btn-sm" style="display:none;" onclick="goToNextTask()">Следующая →</button>
+      </div>
     </div>
 
     <div class="peek-box">
