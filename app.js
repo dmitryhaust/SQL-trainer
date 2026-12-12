@@ -1073,6 +1073,8 @@ function launchTask(topicId, taskId) {
   if (!mod) return;
   const t = mod.tasks.find(x => x.id === taskId);
   if (!t) return;
+  const nextBtn = document.getElementById('nextTaskBtn');
+  if (nextBtn) nextBtn.style.display = 'none';
 
   currentModule = mod;
   currentTask = t;
@@ -1125,6 +1127,8 @@ function closeTaskBanner() {
   currentModule = null;
   document.getElementById('taskBanner').classList.remove('show');
   document.getElementById('nextTaskBtn').style.display = 'none';
+  const nextBtn = document.getElementById('nextTaskBtn');
+  if (nextBtn) nextBtn.style.display = 'none';
 }
 
 function showTaskHint() {
