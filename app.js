@@ -94,6 +94,39 @@ sqlEditorEl.addEventListener('scroll', () => {
   layer.scrollLeft = sqlEditorEl.scrollLeft;
 });
 
+// Изменение высоты окна редактора перетаскиванием нижней границы
+(function initEditorResizer() {
+  const resizer = document.getElementById('editorResizer');
+  const wrapper = document.getElementById('codeWrapper');
+  if (!resizer || !wrapper) return;
+
+  let isResizing = false;
+  let startY = 0;
+  let startHeight = 0;
+
+  resizer.addEventListener('pointerdown', (e) => {
+    isResizing = true;
+    startY = e.clientY;
+    startHeight = wrapper.offsetHeight;
+    resizer.classList.add('active');
+    document.body.style.cursor = 'ns-resize';
+    e.preventDefault();
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!isResizing) return;
+    const newHeight = Math.max(90, Math.min(520, startHeight + (e.clientY - startY)));
+    wrapper.style.height = newHeight + 'px';
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (!isResizing) return;
+    isResizing = false;
+    resizer.classList.remove('active');
+    document.body.style.cursor = '';
+  });
+})();
+
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const target = btn.getAttribute('data-tab');
@@ -338,7 +371,7 @@ function formatEditorSQL() {
     'INTEGER', 'INT', 'BIGINT', 'NUMERIC', 'DECIMAL', 'REAL', 'FLOAT', 'TEXT', 'VARCHAR', 'BOOLEAN', 'TIMESTAMP', 'JSONB'
   ]);
 
-  // Убираем пробелы и склеиваем составные ключевые слова (GROUP BY, LEFT JOIN, IS NOT NULL, UNION ALL и т.д.)
+  // Убираем пробелы и склеиваем составные ключевые слова
   const clean = tokens.filter(t => t.type !== 'ws');
   const merged = [];
   const COMPOUNDS = [
@@ -376,11 +409,11 @@ function formatEditorSQL() {
     }
   }
 
-  // 3. Построение отформатированного текста со стеком вложенности (скобки + CASE + SELECT-колонки)
+  // 3. Построение отформатированного текста со стеком вложенности
   let out = '';
   let indent = 0;
   let inSelectCols = false;
-  const parenStack = []; // 'subquery' | 'cte' | 'func'
+  const parenStack = [];
   let caseDepth = 0;
 
   const nl = (extra = 0) => '\n' + '  '.repeat(Math.max(0, indent + extra));
@@ -437,7 +470,6 @@ function formatEditorSQL() {
       }
 
       if ((v === 'AND' || v === 'OR') && parenStack[parenStack.length - 1] !== 'func' && caseDepth === 0) {
-        // Не переносим AND внутри BETWEEN x AND y
         const isBetweenAnd = prev && merged[idx - 2] && merged[idx - 3] && merged[idx - 3].val === 'BETWEEN';
         if (!isBetweenAnd) {
           out += nl(1) + v;
@@ -480,9 +512,7 @@ function formatEditorSQL() {
           indent++;
           parenStack.push(isCte ? 'cte' : 'subquery');
         } else {
-          // Функция или скобка условия: без пробела после имени функции
           if (prev && (prev.type === 'kw' || prev.type === 'id')) {
-            // оставляем вплотную к имени функции, кроме AND/OR/WHERE
             if (['WHERE', 'AND', 'OR', 'ON', 'WHEN', 'THEN', 'ELSE'].includes(prev.val)) ensureSpace();
           } else {
             ensureSpace();
@@ -522,7 +552,6 @@ function formatEditorSQL() {
       if (t.val === '->' || t.val === '->>') {
         out += t.val;
       } else if (t.val === '-' && prev && (prev.type === 'op' || prev.val === '(' || prev.type === 'kw')) {
-        // Унарный минус (-100)
         ensureSpace();
         out += '-';
       } else {
@@ -532,7 +561,6 @@ function formatEditorSQL() {
       continue;
     }
 
-    // Идентификаторы, числа и строки
     ensureSpace();
     out += t.val;
   }
@@ -540,6 +568,14 @@ function formatEditorSQL() {
   el.value = out.trim();
   if (typeof updateSyntaxHighlight === 'function') {
     updateSyntaxHighlight();
+  }
+
+  // Авто-подстройка высоты окна под длинный запрос
+  const wrapper = document.getElementById('codeWrapper');
+  if (wrapper) {
+    const lines = el.value.split('\n').length;
+    const needed = Math.min(360, Math.max(wrapper.offsetHeight, lines * 21 + 24));
+    wrapper.style.height = needed + 'px';
   }
 }
 
@@ -668,21 +704,19 @@ function initErCanvasInteractions() {
   if (!vp || !board) return;
   erInteractionsBound = true;
 
-  let mode = null; // 'pan' | 'drag'
+  let mode = null;
   let startX = 0, startY = 0;
   let origScrollLeft = 0, origScrollTop = 0;
   let dragBox = null, dragTableName = null;
   let origBoxLeft = 0, origBoxTop = 0;
   let hasMoved = false;
 
-  // Зум колесиком мыши
   vp.addEventListener('wheel', (e) => {
     e.preventDefault();
     const step = e.deltaY < 0 ? 0.08 : -0.08;
     changeErZoom(step);
   }, { passive: false });
 
-  // Перетаскивание таблицы за шапку
   board.addEventListener('pointerdown', (e) => {
     const header = e.target.closest('.er-box-header');
     if (!header || e.target.closest('.er-box-actions')) return;
@@ -703,7 +737,6 @@ function initErCanvasInteractions() {
     e.stopPropagation();
   });
 
-  // Панорамирование холста "ладонью"
   vp.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.er-box')) return;
     mode = 'pan';
@@ -851,7 +884,6 @@ function drawErLines(relations) {
       toEl.classList.add('hl-row');
     }
 
-    // Логические координаты без зависимости от CSS transform: scale()
     const fLeft = fromBox.offsetLeft;
     const fRight = fLeft + fromBox.offsetWidth;
     const fY = fromBox.offsetTop + fromEl.offsetTop + fromEl.offsetHeight / 2;
@@ -861,22 +893,19 @@ function drawErLines(relations) {
     const tY = toBox.offsetTop + toEl.offsetTop + toEl.offsetHeight / 2;
 
     let x1, x2, dir1, dir2;
-    const stub = 18 + (idx % 4) * 6; // Разведение параллельных линий по каналам
+    const stub = 18 + (idx % 4) * 6;
 
     if (fLeft > tRight + 24) {
-      // Целевая таблица строго слева
       x1 = fLeft;
       dir1 = -1;
       x2 = tRight;
       dir2 = 1;
     } else if (fRight + 24 < tLeft) {
-      // Целевая таблица строго справа
       x1 = fRight;
       dir1 = 1;
       x2 = tLeft;
       dir2 = -1;
     } else {
-      // Таблицы перекрываются по горизонтали (стоят друг над другом) — выводим линии с одного борта
       const goRight = (fRight + tRight) / 2 < board.offsetWidth / 2;
       if (goRight) {
         x1 = fRight;
@@ -1060,6 +1089,7 @@ function launchTask(topicId, taskId) {
 
   document.getElementById('taskBanner').classList.add('show');
   activateTab('editor');
+  document.getElementById('sqlEditor').focus();
 }
 
 function toggleBannerBrief() {
@@ -1087,6 +1117,7 @@ function startCustomVerification() {
   document.getElementById('nextTaskBtn').style.display = 'none';
   document.getElementById('taskBanner').classList.add('show');
   activateTab('editor');
+  document.getElementById('sqlEditor').focus();
 }
 
 function closeTaskBanner() {
