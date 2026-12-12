@@ -253,109 +253,291 @@ function formatEditorSQL() {
   const el = document.getElementById('sqlEditor');
   if (!el || !el.value.trim()) return;
 
-  // 1. Прячем строковые литералы ('...') и комментарии (-- ...), чтобы форматтер их не исказил
+  const raw = el.value;
+
+  // 1. Токенизатор: разбивает SQL на слова, строки, комментарии, скобки и знаки без потери смысла
   const tokens = [];
-  let s = el.value.replace(/(--[^\n]*|'[^']*')/g, (m) => {
-    const id = `__TOK_${tokens.length}__`;
-    tokens.push(m);
-    return id;
-  });
+  let i = 0;
+  const n = raw.length;
+  while (i < n) {
+    if (/\s/.test(raw[i])) {
+      while (i < n && /\s/.test(raw[i])) i++;
+      tokens.push({ type: 'ws', val: ' ' });
+      continue;
+    }
+    if (raw[i] === '-' && raw[i + 1] === '-') {
+      let end = raw.indexOf('\n', i);
+      if (end === -1) end = n;
+      tokens.push({ type: 'com', val: raw.slice(i, end) });
+      i = end;
+      continue;
+    }
+    if (raw[i] === "'") {
+      let j = i + 1;
+      while (j < n) {
+        if (raw[j] === "'" && raw[j + 1] === "'") { j += 2; continue; }
+        if (raw[j] === "'") { j++; break; }
+        j++;
+      }
+      tokens.push({ type: 'str', val: raw.slice(i, j) });
+      i = j;
+      continue;
+    }
+    if (raw[i] === '(' || raw[i] === ')') {
+      tokens.push({ type: 'paren', val: raw[i] });
+      i++;
+      continue;
+    }
+    if (raw[i] === ',' || raw[i] === ';') {
+      tokens.push({ type: 'punct', val: raw[i] });
+      i++;
+      continue;
+    }
+    // Составные операторы сравнения и JSONB (->>, ->, !=, <>, <=, >=)
+    const twoChar = raw.slice(i, i + 2);
+    const threeChar = raw.slice(i, i + 3);
+    if (threeChar === '->>') {
+      tokens.push({ type: 'op', val: '->>' });
+      i += 3;
+      continue;
+    }
+    if (['!=', '<>', '<=', '>=', '->', '||'].includes(twoChar)) {
+      tokens.push({ type: 'op', val: twoChar });
+      i += 2;
+      continue;
+    }
+    if (['=', '<', '>', '+', '-', '*', '/'].includes(raw[i])) {
+      tokens.push({ type: 'op', val: raw[i] });
+      i++;
+      continue;
+    }
+    if (/[a-zA-Z0-9_.]/.test(raw[i])) {
+      let j = i;
+      while (j < n && /[a-zA-Z0-9_.]/.test(raw[j])) j++;
+      tokens.push({ type: 'word', val: raw.slice(i, j) });
+      i = j;
+      continue;
+    }
+    tokens.push({ type: 'other', val: raw[i] });
+    i++;
+  }
 
-  // Схлопываем лишние пробелы и переносы
-  s = s.replace(/\s+/g, ' ').trim();
+  // 2. Словарь ключевых слов и функций (приводим к UPPERCASE)
+  const UPPER_SET = new Set([
+    'SELECT', 'DISTINCT', 'FROM', 'WHERE', 'GROUP', 'BY', 'HAVING', 'ORDER', 'ASC', 'DESC',
+    'LIMIT', 'OFFSET', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'OUTER', 'CROSS', 'ON', 'USING',
+    'AND', 'OR', 'NOT', 'IN', 'EXISTS', 'BETWEEN', 'LIKE', 'ILIKE', 'IS', 'NULL', 'TRUE', 'FALSE',
+    'AS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'WITH', 'RECURSIVE', 'UNION', 'ALL', 'INTERSECT', 'EXCEPT',
+    'OVER', 'PARTITION', 'ROWS', 'RANGE', 'UNBOUNDED', 'PRECEDING', 'FOLLOWING', 'CURRENT', 'ROW',
+    'CAST', 'FILTER', 'NULLS', 'FIRST', 'LAST', 'CREATE', 'TABLE', 'DROP', 'ALTER', 'INSERT', 'INTO',
+    'VALUES', 'UPDATE', 'SET', 'DELETE', 'PRIMARY', 'KEY', 'REFERENCES', 'PRAGMA', 'EXPLAIN',
+    'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ROUND', 'ABS', 'CEIL', 'FLOOR', 'COALESCE', 'NULLIF',
+    'IFNULL', 'IIF', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD',
+    'LOWER', 'UPPER', 'TRIM', 'LENGTH', 'SUBSTR', 'SUBSTRING', 'REPLACE', 'CONCAT',
+    'DATE', 'TIME', 'DATETIME', 'STRFTIME', 'EXTRACT', 'DATE_TRUNC', 'NOW',
+    'INTEGER', 'INT', 'BIGINT', 'NUMERIC', 'DECIMAL', 'REAL', 'FLOAT', 'TEXT', 'VARCHAR', 'BOOLEAN', 'TIMESTAMP', 'JSONB'
+  ]);
 
-  // 2. Полный словарь ключевых слов, типов и функций (SQLite + PostgreSQL)
-  const keywords = [
-    'UNION ALL', 'UNION', 'INTERSECT', 'EXCEPT',
-    'WITH', 'RECURSIVE',
-    'SELECT', 'DISTINCT', 'FROM',
-    'LEFT OUTER JOIN', 'RIGHT OUTER JOIN', 'FULL OUTER JOIN',
-    'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'FULL JOIN', 'CROSS JOIN', 'JOIN', 'ON', 'USING',
-    'WHERE', 'GROUP BY', 'HAVING', 'WINDOW', 'QUALIFY',
-    'ORDER BY', 'ASC', 'DESC', 'NULLS FIRST', 'NULLS LAST',
-    'LIMIT', 'OFFSET', 'FETCH FIRST', 'ROWS ONLY',
-    'AND', 'OR', 'NOT', 'IN', 'EXISTS', 'BETWEEN', 'LIKE', 'ILIKE', 'SIMILAR TO',
-    'IS NOT NULL', 'IS NULL', 'IS TRUE', 'IS FALSE', 'IS DISTINCT FROM',
-    'AS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END',
-    'OVER', 'PARTITION BY', 'ROWS BETWEEN', 'RANGE BETWEEN', 'UNBOUNDED PRECEDING', 'CURRENT ROW',
-    'CAST', 'FILTER', 'WITHIN GROUP',
-    // Агрегатные, оконные и скалярные функции
-    'COUNT', 'SUM', 'AVG', 'MIN', 'MAX',
-    'ROUND', 'ABS', 'CEIL', 'FLOOR', 'MOD', 'POWER',
-    'COALESCE', 'NULLIF', 'IFNULL', 'IIF',
-    'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE',
-    'LOWER', 'UPPER', 'TRIM', 'LTRIM', 'RTRIM', 'LENGTH', 'SUBSTR', 'SUBSTRING', 'REPLACE', 'CONCAT',
-    'DATE', 'TIME', 'DATETIME', 'STRFTIME', 'EXTRACT', 'DATE_TRUNC', 'NOW', 'CURRENT_DATE', 'CURRENT_TIMESTAMP',
-    // Типы данных для CAST
-    'INTEGER', 'INT', 'BIGINT', 'NUMERIC', 'DECIMAL', 'REAL', 'FLOAT', 'TEXT', 'VARCHAR', 'BOOLEAN', 'DATE', 'TIMESTAMP', 'JSONB'
+  // Убираем пробелы и склеиваем составные ключевые слова (GROUP BY, LEFT JOIN, IS NOT NULL, UNION ALL и т.д.)
+  const clean = tokens.filter(t => t.type !== 'ws');
+  const merged = [];
+  const COMPOUNDS = [
+    ['LEFT', 'OUTER', 'JOIN'], ['RIGHT', 'OUTER', 'JOIN'], ['FULL', 'OUTER', 'JOIN'],
+    ['IS', 'NOT', 'NULL'], ['UNION', 'ALL'],
+    ['LEFT', 'JOIN'], ['RIGHT', 'JOIN'], ['INNER', 'JOIN'], ['FULL', 'JOIN'], ['CROSS', 'JOIN'],
+    ['GROUP', 'BY'], ['ORDER', 'BY'], ['PARTITION', 'BY'], ['IS', 'NULL'], ['NOT', 'IN'], ['NOT', 'LIKE']
   ];
 
-  // Сортируем от длинных фраз к коротким, чтобы 'UNION ALL' сработал раньше 'UNION'
-  keywords.sort((a, b) => b.length - a.length);
-  keywords.forEach((kw) => {
-    const re = new RegExp('\\b' + kw.replace(/ /g, '\\s+') + '\\b', 'gi');
-    s = s.replace(re, kw);
-  });
-
-  // 3. Аккуратные пробелы вокруг операторов сравнения и запятых
-  s = s.replace(/\s*,\s*/g, ', ');
-  s = s.replace(/\s*(=|!=|<>|<=|>=|<|>)\s*/g, ' $1 ');
-  s = s.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
-
-  // 4. Разбивка по главным блокам с учетом вложенности скобок (CTE, подзапросы)
-  const majorClauses = [
-    'WITH', 'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'OFFSET',
-    'LEFT OUTER JOIN', 'RIGHT OUTER JOIN', 'FULL OUTER JOIN',
-    'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'FULL JOIN', 'CROSS JOIN', 'JOIN',
-    'UNION ALL', 'UNION'
-  ];
-
-  // Переносы перед главными клаузами верхнего уровня
-  majorClauses.forEach((cl) => {
-    const re = new RegExp('\\s+(' + cl.replace(/ /g, '\\s+') + ')\\b', 'g');
-    s = s.replace(re, '\n$1');
-  });
-
-  // Переносы и отступы для AND / OR / ON / WHEN / ELSE / END
-  s = s.replace(/\s+(AND|OR)\b/g, '\n  $1');
-  s = s.replace(/\s+(ON)\b/g, '\n    $1');
-  s = s.replace(/\s+(WHEN)\b/g, '\n    $1');
-  s = s.replace(/\s+(ELSE)\b/g, '\n    $1');
-  s = s.replace(/\s+(END)\b/g, '\n  $1');
-
-  // 5. Форматирование списка колонок после SELECT (каждая колонка с новой строки с отступом)
-  s = s.replace(/^SELECT(\s+DISTINCT)?\s+(.+?)(?=\nFROM\b|$)/gms, (match, distinctPart, cols) => {
-    const prefix = 'SELECT' + (distinctPart || '');
-    // Разбиваем по запятым только верхнего уровня (не трогая запятые внутри ROUND(x, 1) или CASE)
-    const parts = [];
-    let depth = 0, current = '';
-    for (let i = 0; i < cols.length; i++) {
-      const ch = cols[i];
-      if (ch === '(') depth++;
-      else if (ch === ')') depth--;
-      if (ch === ',' && depth === 0) {
-        parts.push(current.trim());
-        current = '';
-      } else {
-        current += ch;
+  for (let k = 0; k < clean.length; k++) {
+    let matched = false;
+    for (const seq of COMPOUNDS) {
+      if (k + seq.length <= clean.length) {
+        const ok = seq.every((w, idx) => clean[k + idx].type === 'word' && clean[k + idx].val.toUpperCase() === w);
+        if (ok) {
+          merged.push({ type: 'kw', val: seq.join(' ') });
+          k += seq.length - 1;
+          matched = true;
+          break;
+        }
       }
     }
-    if (current.trim()) parts.push(current.trim());
-
-    if (parts.length <= 1 && !parts[0].includes('\n')) {
-      return `${prefix} ${parts[0]}`;
+    if (!matched) {
+      const tok = clean[k];
+      if (tok.type === 'word') {
+        const up = tok.val.toUpperCase();
+        if (!tok.val.includes('.') && UPPER_SET.has(up)) {
+          merged.push({ type: 'kw', val: up });
+        } else {
+          merged.push({ type: 'id', val: tok.val });
+        }
+      } else {
+        merged.push(tok);
+      }
     }
-    return `${prefix}\n  ${parts.join(',\n  ')}`;
-  });
+  }
 
-  // 6. Форматирование CTE: WITH name AS ( ... )
-  s = s.replace(/\bWITH\s+([a-zA-Z0-9_]+)\s+AS\s*\(/g, 'WITH $1 AS (\n  ');
-  s = s.replace(/\)\s*\nSELECT\b/g, '\n)\nSELECT');
+  // 3. Построение отформатированного текста со стеком вложенности (скобки + CASE + SELECT-колонки)
+  let out = '';
+  let indent = 0;
+  let inSelectCols = false;
+  const parenStack = []; // 'subquery' | 'cte' | 'func'
+  let caseDepth = 0;
 
-  // 7. Возвращаем спрятанные строки и комментарии на место
-  s = s.replace(/__TOK_(\d+)__/g, (_, idx) => tokens[Number(idx)]);
+  const nl = (extra = 0) => '\n' + '  '.repeat(Math.max(0, indent + extra));
+  const ensureSpace = () => {
+    if (out.length > 0 && !/[\s(]$/.test(out)) out += ' ';
+  };
 
-  el.value = s.trim();
+  const TOP_CLAUSES = new Set([
+    'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'OFFSET',
+    'LEFT OUTER JOIN', 'RIGHT OUTER JOIN', 'FULL OUTER JOIN',
+    'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'FULL JOIN', 'CROSS JOIN', 'JOIN',
+    'UNION ALL', 'UNION', 'INTERSECT', 'EXCEPT'
+  ]);
+
+  for (let idx = 0; idx < merged.length; idx++) {
+    const t = merged[idx];
+    const prev = merged[idx - 1];
+    const next = merged[idx + 1];
+
+    if (t.type === 'com') {
+      ensureSpace();
+      out += t.val + nl();
+      continue;
+    }
+
+    if (t.type === 'kw') {
+      const v = t.val;
+
+      if (v === 'WITH') {
+        if (out.length > 0) out += nl();
+        out += 'WITH';
+        inSelectCols = false;
+        continue;
+      }
+
+      if (TOP_CLAUSES.has(v)) {
+        inSelectCols = (v === 'SELECT');
+        if (out.length > 0) out += nl();
+        out += v;
+        if (v === 'SELECT' && next && next.val !== 'DISTINCT') {
+          out += nl(1);
+        }
+        continue;
+      }
+
+      if (v === 'DISTINCT' && prev && prev.val === 'SELECT') {
+        out += ' DISTINCT' + nl(1);
+        continue;
+      }
+
+      if (v === 'ON' && parenStack[parenStack.length - 1] !== 'func') {
+        out += nl(2) + 'ON';
+        continue;
+      }
+
+      if ((v === 'AND' || v === 'OR') && parenStack[parenStack.length - 1] !== 'func' && caseDepth === 0) {
+        // Не переносим AND внутри BETWEEN x AND y
+        const isBetweenAnd = prev && merged[idx - 2] && merged[idx - 3] && merged[idx - 3].val === 'BETWEEN';
+        if (!isBetweenAnd) {
+          out += nl(1) + v;
+          continue;
+        }
+      }
+
+      if (v === 'CASE') {
+        ensureSpace();
+        out += 'CASE';
+        caseDepth++;
+        indent++;
+        continue;
+      }
+
+      if (v === 'WHEN' || v === 'ELSE') {
+        out += nl() + v;
+        continue;
+      }
+
+      if (v === 'END') {
+        indent = Math.max(0, indent - 1);
+        caseDepth = Math.max(0, caseDepth - 1);
+        out += nl() + 'END';
+        continue;
+      }
+
+      ensureSpace();
+      out += v;
+      continue;
+    }
+
+    if (t.type === 'paren') {
+      if (t.val === '(') {
+        const isSubquery = next && (next.val === 'SELECT' || next.val === 'WITH');
+        const isCte = prev && prev.val === 'AS' && isSubquery;
+        if (isSubquery) {
+          ensureSpace();
+          out += '(';
+          indent++;
+          parenStack.push(isCte ? 'cte' : 'subquery');
+        } else {
+          // Функция или скобка условия: без пробела после имени функции
+          if (prev && (prev.type === 'kw' || prev.type === 'id')) {
+            // оставляем вплотную к имени функции, кроме AND/OR/WHERE
+            if (['WHERE', 'AND', 'OR', 'ON', 'WHEN', 'THEN', 'ELSE'].includes(prev.val)) ensureSpace();
+          } else {
+            ensureSpace();
+          }
+          out += '(';
+          parenStack.push('func');
+        }
+      } else {
+        const kind = parenStack.pop();
+        if (kind === 'subquery' || kind === 'cte') {
+          indent = Math.max(0, indent - 1);
+          out += nl() + ')';
+        } else {
+          out += ')';
+        }
+      }
+      continue;
+    }
+
+    if (t.type === 'punct') {
+      if (t.val === ',') {
+        out += ',';
+        const topParen = parenStack[parenStack.length - 1];
+        if ((inSelectCols && !topParen && caseDepth === 0) || (topParen === 'cte' && next && next.type === 'id')) {
+          out += nl(inSelectCols ? 1 : 0);
+        } else {
+          out += ' ';
+        }
+      } else if (t.val === ';') {
+        out += ';';
+        inSelectCols = false;
+      }
+      continue;
+    }
+
+    if (t.type === 'op') {
+      if (t.val === '->' || t.val === '->>') {
+        out += t.val;
+      } else if (t.val === '-' && prev && (prev.type === 'op' || prev.val === '(' || prev.type === 'kw')) {
+        // Унарный минус (-100)
+        ensureSpace();
+        out += '-';
+      } else {
+        ensureSpace();
+        out += t.val;
+      }
+      continue;
+    }
+
+    // Идентификаторы, числа и строки
+    ensureSpace();
+    out += t.val;
+  }
+
+  el.value = out.trim();
   if (typeof updateSyntaxHighlight === 'function') {
     updateSyntaxHighlight();
   }
