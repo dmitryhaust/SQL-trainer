@@ -60,41 +60,14 @@
       </div>
     </div>
 
-    <div class="quick-keys">
-      <button class="qkey" onclick="ins('SELECT ')">SELECT</button>
-      <button class="qkey" onclick="ins('* ')">*</button>
-      <button class="qkey" onclick="ins('FROM ')">FROM</button>
-      <button class="qkey" onclick="ins('WHERE ')">WHERE</button>
-      <button class="qkey" onclick="ins('IN ()')">IN</button>
-      <button class="qkey" onclick="ins('BETWEEN  AND ')">BETWEEN</button>
-      <button class="qkey" onclick="ins('LIKE \'%\'')">LIKE</button>
-      <button class="qkey" onclick="ins('IS NULL')">IS NULL</button>
-      <button class="qkey" onclick="ins('GROUP BY ')">GROUP BY</button>
-      <button class="qkey" onclick="ins('HAVING ')">HAVING</button>
-      <button class="qkey" onclick="ins('CASE WHEN  THEN  ELSE  END')">CASE WHEN</button>
-      <button class="qkey" onclick="ins('INNER JOIN ')">INNER JOIN</button>
-      <button class="qkey" onclick="ins('LEFT JOIN ')">LEFT JOIN</button>
-      <button class="qkey" onclick="ins('ON ')">ON</button>
-      <button class="qkey" onclick="ins('ORDER BY ')">ORDER BY</button>
-      <button class="qkey" onclick="ins('LIMIT ')">LIMIT</button>
-      <button class="qkey" onclick="ins('COUNT(*) ')">COUNT(*)</button>
-      <button class="qkey" onclick="ins('SUM()')">SUM()</button>
-      <button class="qkey" onclick="ins('WITH  AS ()')">WITH</button>
-      <button class="qkey" onclick="ins('ROW_NUMBER() OVER ()')">ROW_NUMBER</button>
-      <button class="qkey" onclick="ins('AS ')">AS</button>
-    </div>
-
     <div class="editor-card">
-      <div class="code-wrapper">
+      <div class="code-wrapper" id="codeWrapper">
         <pre id="sqlHighlight" aria-hidden="true"></pre>
-        <textarea id="sqlEditor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="Пишите SQL-запрос...">SELECT status, COUNT(*) AS orders_cnt, SUM(total_amount) AS total_sum
-FROM orders
-GROUP BY status
-HAVING SUM(total_amount) > 2000;</textarea>
+        <textarea id="sqlEditor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
       </div>
+      <div class="editor-resizer" id="editorResizer" title="Потяните вверх или вниз, чтобы изменить высоту редактора"></div>
       <div class="editor-bar">
         <button class="btn btn-primary" style="flex:1;" onclick="executeEditorSQL()">▶ Выполнить</button>
-        <button id="nextTaskBtn" class="btn btn-primary" style="display:none; background:var(--green); color:#16171a; border-color:var(--green);" onclick="goToNextTask()">Дальше ➔</button>
         <button class="btn btn-purple" onclick="formatEditorSQL()">✨ Формат</button>
         <button class="btn" onclick="clearEditorSQL()">Очистить</button>
       </div>
